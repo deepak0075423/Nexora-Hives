@@ -18,7 +18,8 @@ import { blankCampaign, toCampaignForm, useCampaignActions, useCampaignSave } fr
 
 const STATUSES = [
   { value: 'active', label: 'Collecting now' }, { value: 'scheduled', label: 'Scheduled' },
-  { value: 'draft', label: 'Draft' }, { value: 'closed', label: 'Completed' }, { value: 'archived', label: 'Archived' },
+  { value: 'draft', label: 'Draft' }, { value: 'inactive', label: 'Inactive' },
+  { value: 'closed', label: 'Completed' }, { value: 'archived', label: 'Archived' },
 ];
 const SORTS = [
   { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'name', label: 'Name (A–Z)' },
@@ -153,7 +154,8 @@ export default function Campaigns({ onBlocked, go, createOnOpen }: { onBlocked: 
                 <Text style={[st.windowText, r.status === 'active' && left != null && left <= 3 && { color: '#B45309', fontWeight: '700' }]}>
                   {r.status === 'active' && left != null
                     ? (left > 0 ? `${plural(left, 'day')} left` : left === 0 ? 'Closes today' : 'Past its closing date')
-                    : r.status === 'scheduled' ? `Opens ${fmtDay(r.startDate)}` : r.status === 'draft' ? 'Not started' : 'Finished'}
+                    : r.status === 'scheduled' ? `Opens ${fmtDay(r.startDate)}` : r.status === 'inactive' ? 'Switched off — not collecting'
+                    : r.status === 'draft' ? 'Not started' : 'Finished'}
                 </Text>
               </View>
               <View style={st.figs}>
@@ -168,14 +170,16 @@ export default function Campaigns({ onBlocked, go, createOnOpen }: { onBlocked: 
             <View style={st.acts}>
               {r.status === 'draft' ? <Btn small kind="primary" label="Start" icon="power" busy={busy} onPress={() => actions.ask(r, 'activate')} /> : null}
               {r.status === 'active' ? <Btn small label="Remind" icon="notifications-outline" busy={busy} onPress={() => actions.ask(r, 'reminders')} /> : null}
-              {['draft', 'scheduled', 'active'].includes(r.status) ? <Btn small label="Edit" icon="create-outline" onPress={() => saver.open(toCampaignForm(r))} /> : null}
+              {r.status === 'inactive' ? <Btn small kind="primary" label="Activate" icon="power" busy={busy} onPress={() => actions.ask(r, 'reactivate')} /> : null}
+              {['draft', 'scheduled', 'active', 'inactive'].includes(r.status) ? <Btn small label="Edit" icon="create-outline" onPress={() => saver.open(toCampaignForm(r))} /> : null}
               <Btn small label={menu === r._id ? 'Less' : 'More'} icon={menu === r._id ? 'chevron-up' : 'ellipsis-horizontal'} onPress={() => setMenu(menu === r._id ? null : r._id)} />
             </View>
             {menu === r._id ? (
               <View style={st.more}>
-                <Btn small label="Open campaign" icon="eye-outline" onPress={() => openCampaign(r._id)} />
-                {['scheduled', 'active'].includes(r.status) ? <Btn small label="Sync assignments" icon="sync-outline" onPress={() => actions.ask(r, 'sync')} /> : null}
-                {['scheduled', 'active'].includes(r.status) ? <Btn small label="Close it" icon="checkmark-done-outline" onPress={() => actions.ask(r, 'close')} /> : null}
+                {/* The card itself opens the campaign, so "Open" is not repeated here. */}
+                {['scheduled', 'active', 'inactive'].includes(r.status) ? <Btn small label="Sync assignments" icon="sync-outline" onPress={() => actions.ask(r, 'sync')} /> : null}
+                {['scheduled', 'active'].includes(r.status) ? <Btn small label="Deactivate" icon="power" onPress={() => actions.ask(r, 'deactivate')} /> : null}
+                {['scheduled', 'active', 'inactive'].includes(r.status) ? <Btn small label="Close it" icon="checkmark-done-outline" onPress={() => actions.ask(r, 'close')} /> : null}
                 {r.status === 'closed' ? <Btn small label="Archive it" icon="archive-outline" onPress={() => actions.ask(r, 'archive')} /> : null}
                 <Btn small label="Duplicate as draft" icon="copy-outline" onPress={() => actions.ask(r, 'duplicate')} />
                 {r.status === 'draft' ? <Btn small kind="danger" label="Delete draft" icon="trash-outline" onPress={() => actions.ask(r, 'delete')} /> : null}
@@ -193,6 +197,7 @@ export default function Campaigns({ onBlocked, go, createOnOpen }: { onBlocked: 
           ['draft', 'Built and editable. Nothing has been sent and no student can see it.'],
           ['scheduled', 'Started ahead of its opening date. It goes live on its own that morning.'],
           ['active', 'Collecting. Questions and targeting are frozen; the closing date and reminders are not.'],
+          ['inactive', 'Deactivated by you. Nobody can answer it, every answer is kept, and Activate resumes it.'],
           ['closed', 'No more submissions. Everything collected stays readable and counts towards trends.'],
           ['archived', 'Out of the lists and pickers, all data kept.'],
         ].map(([k, text]) => (

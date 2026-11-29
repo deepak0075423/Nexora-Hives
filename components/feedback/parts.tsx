@@ -836,6 +836,8 @@ export function ProgressSplit({ done = 0, missed = 0, todo = 0, upcoming = 0 }: 
 const STATE: Record<string, { word: string; tone: Tone }> = {
   todo: { word: 'To do', tone: 'amber' }, done: { word: 'Done', tone: 'green' },
   missed: { word: 'Missed', tone: 'pink' }, upcoming: { word: 'Upcoming', tone: 'blue' },
+  // The school switched the campaign off for now — not missed, it can return.
+  paused: { word: 'Paused', tone: 'slate' },
 };
 export const StatePill = ({ state }: { state: string }) => {
   const st = STATE[state] ?? STATE.todo;
@@ -897,7 +899,10 @@ export function SliceList({ slices, minimum, empty }: { slices?: any[]; minimum:
 
 const CAMPAIGN: Record<string, { word: string; tone: Tone }> = {
   draft: { word: 'Draft', tone: 'slate' }, scheduled: { word: 'Scheduled', tone: 'blue' },
-  active: { word: 'Active', tone: 'green' }, closed: { word: 'Completed', tone: 'indigo' },
+  active: { word: 'Active', tone: 'green' },
+  // Switched off by the admin (Nov 2026): keeps every answer, Activate resumes it.
+  inactive: { word: 'Inactive', tone: 'orange' },
+  closed: { word: 'Completed', tone: 'indigo' },
   archived: { word: 'Archived', tone: 'slate' },
 };
 export const campaignWord = (st?: string) => CAMPAIGN[st ?? '']?.word ?? st ?? '';

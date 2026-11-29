@@ -49,11 +49,13 @@ export default function FeedbackCampaignScreen() {
       <Stack.Screen options={{ title: c.name }} />
       <Page refreshing={campaign.refreshing} onRefresh={reload}>
         <Hero icon="megaphone-outline" title={c.name} subtitle={[c.term, c.academicYear?.yearName, `${fmtDay(c.startDate)} – ${fmtDay(c.endDate)}`].filter(Boolean).join(' · ')}>
-          {['draft', 'scheduled', 'active'].includes(c.status) ? <Btn label="Edit" icon="create-outline" onPress={() => saver.open(toCampaignForm(c))} /> : null}
+          {['draft', 'scheduled', 'active', 'inactive'].includes(c.status) ? <Btn label="Edit" icon="create-outline" onPress={() => saver.open(toCampaignForm(c))} /> : null}
           {c.status === 'draft' ? <Btn kind="primary" label="Start collecting" icon="power" onPress={() => ask('activate')} /> : null}
           {['scheduled', 'active'].includes(c.status) ? <Btn label="Sync" icon="sync-outline" onPress={() => ask('sync')} /> : null}
           {c.status === 'active' ? <Btn label="Remind" icon="notifications-outline" onPress={() => ask('reminders')} /> : null}
-          {['scheduled', 'active'].includes(c.status) ? <Btn kind="primary" label="Close" onPress={() => ask('close')} /> : null}
+          {['scheduled', 'active'].includes(c.status) ? <Btn label="Deactivate" icon="power" onPress={() => ask('deactivate')} /> : null}
+          {c.status === 'inactive' ? <Btn kind="primary" label="Activate" icon="power" onPress={() => ask('reactivate')} /> : null}
+          {['scheduled', 'active', 'inactive'].includes(c.status) ? <Btn kind={c.status === 'inactive' ? undefined : 'primary'} label="Close" onPress={() => ask('close')} /> : null}
           {c.status === 'closed' ? <Btn label="Archive" icon="archive-outline" onPress={() => ask('archive')} /> : null}
           <Btn label="Duplicate" icon="copy-outline" onPress={() => ask('duplicate')} />
           {c.status === 'draft' ? <Btn kind="danger" label="Delete" icon="trash-outline" onPress={() => ask('delete')} /> : null}

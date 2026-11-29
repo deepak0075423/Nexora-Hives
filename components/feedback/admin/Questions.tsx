@@ -89,8 +89,14 @@ export default function Questions({ onBlocked, initialView = 'bank', go }: { onB
     const payload = { ...f, questions: f.questions.map((id: string) => ({ question: id })) };
     return run(() => (f._id ? fb.updateTemplate(f._id, payload) : fb.createTemplate(payload)), f._id ? 'Template saved' : 'Template created', () => setTForm(null));
   };
-  const toggle = async (row: any, kind: 'question' | 'category' | 'template') => {
-    const next = row.status === 'active' ? 'inactive' : 'active';
+  // Switching anything off asks first (Nov 2026); switching it on is immediate.
+  const [off, setOff] = useState<{ row: any; kind: 'question' | 'category' | 'template' } | null>(null);
+  const toggle = (row: any, kind: 'question' | 'category' | 'template') => {
+    if (row.status === 'active') setOff({ row, kind });
+    else setStatusOf(row, kind, 'active');
+  };
+  const setStatusOf = async (row: any, kind: 'question' | 'category' | 'template', next: string) => {
+    setOff(null);
     try {
       if (kind === 'question') await fb.updateQuestion(row._id, { status: next });
       else if (kind === 'category') await fb.updateCategory(row._id, { status: next });
@@ -312,9 +318,19 @@ export default function Questions({ onBlocked, initialView = 'bank', go }: { onB
         saving={saving} error={formErr} onClose={() => { setTForm(null); setFormErr(''); }} onSave={saveTemplate} />
       <Dialog visible={!!delCopy} icon="trash-outline" danger title={delCopy?.title ?? ''} message={delCopy?.message}
         confirmLabel={delCopy?.confirm} busy={deleting} onClose={() => setDel(null)} onConfirm={remove} />
+      <Dialog visible={!!off} icon="power" title={off ? `Deactivate this ${off.kind}?` : ''}
+        message={off ? `“${off.kind === 'question' ? off.row.questionText : off.row.name}” — ${OFF_NOTE[off.kind]}` : ''}
+        confirmLabel="Deactivate" onClose={() => setOff(null)} onConfirm={() => off && setStatusOf(off.row, off.kind, 'inactive')} />
     </Page>
   );
 }
+
+/** What switching each kind of thing off does — said before it happens. */
+const OFF_NOTE = {
+  question: 'It stops being offered when you build a template or a campaign. Campaigns that already copied it keep asking it, and every past answer stays.',
+  category: 'It stops being offered for new questions. Questions already in it, and every past result reported under it, keep it.',
+  template: 'It stops being offered when you create a campaign. Campaigns already built from it are not affected.',
+} as const;
 
 const st = StyleSheet.create({
   card: { backgroundColor: Colors.surface, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, padding: 13, gap: 8 },

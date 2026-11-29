@@ -620,14 +620,20 @@ export const ACTION_COPY: Record<string, { title: string; confirm: string; messa
     message: 'Only a draft can be deleted, and this one has collected nothing. The draft and any assignments generated for it are removed for good.' },
   reminders: { icon: 'notifications-outline', title: 'Send a reminder now?', confirm: 'Send reminders',
     message: 'Every student who has not yet submitted gets a notification. Students who have already answered are not contacted.' },
+  deactivate: { icon: 'power', title: 'Deactivate this campaign?', confirm: 'Deactivate',
+    message: 'Students can no longer open or submit it and reminders stop. Nothing is deleted — every answer already given is kept, and Activate puts it back exactly where it was.' },
+  reactivate: { icon: 'power', title: 'Activate this campaign again?', confirm: 'Activate',
+    message: 'Students can open and submit it again until its closing date, and anyone who joined a targeted section while it was off is added. Answers already given are kept.' },
+  duplicate: { icon: 'copy-outline', title: 'Duplicate as a draft?', confirm: 'Duplicate',
+    message: 'A new draft is made with the same questions, dates, privacy and audience, in the current academic year. Nothing is sent, and this campaign and its answers are not touched.' },
   sync: { icon: 'sync-outline', title: 'Sync assignments?', confirm: 'Sync now',
     message: 'Picks up students who joined a targeted section after this campaign started, and creates their assignments. Nothing already collected is touched.' },
 };
 
 /**
  * Asks, runs and reports one lifecycle action. `flashNode` shows the outcome;
- * `onDone` reloads whatever the screen shows. Duplicate asks nothing — it only
- * makes a draft.
+ * `onDone` reloads whatever the screen shows. Every action asks first —
+ * duplicating included (Nov 2026: it used to run straight away).
  */
 export function useCampaignActions(onDone: () => void) {
   const [pending, setPending] = useState<{ row: any; action: string } | null>(null);
@@ -642,6 +648,11 @@ export function useCampaignActions(onDone: () => void) {
       if (action === 'activate') {
         const d: any = (await fb.activateCampaign(row._id) as any)?.data;
         flash(d?.status === 'scheduled' ? `Scheduled — it opens on ${fmtDay(row.startDate)}` : `Started — ${d?.created ?? 0} student assignment(s) created`);
+      } else if (action === 'deactivate') {
+        await fb.deactivateCampaign(row._id); flash('Deactivated — students cannot answer it until you activate it again');
+      } else if (action === 'reactivate') {
+        const d: any = (await fb.activateCampaign(row._id) as any)?.data;
+        flash(d?.status === 'scheduled' ? `Activated — it opens on ${fmtDay(row.startDate)}` : 'Activated — students can answer it again');
       } else if (action === 'close') { await fb.closeCampaign(row._id); flash('Closed — the results stay available'); }
       else if (action === 'archive') { await fb.archiveCampaign(row._id); flash('Archived'); }
       else if (action === 'delete') { await fb.deleteCampaign(row._id); flash('Draft deleted'); }
@@ -650,7 +661,10 @@ export function useCampaignActions(onDone: () => void) {
         const d: any = (await fb.syncAssignments(row._id) as any)?.data;
         flash(d?.created ? `${d.created} new assignment(s) created` : 'Already up to date — no new students to add');
       } else if (action === 'duplicate') {
-        await fb.duplicateCampaign(row._id, {}); flash(`Copied — “${row.name}” is now a fresh draft you can edit`);
+        const d: any = (await fb.duplicateCampaign(row._id, {}) as any)?.data;
+        flash(d?.droppedTargets
+          ? `Copied as a draft — ${d.droppedTargets} target(s) from another year were left out`
+          : `Copied — “${row.name}” is now a fresh draft you can edit`);
       }
       setPending(null);
       onDone();
@@ -660,7 +674,7 @@ export function useCampaignActions(onDone: () => void) {
     } finally { setBusy(false); }
   };
 
-  const copy = pending && pending.action !== 'duplicate' ? ACTION_COPY[pending.action] : null;
+  const copy = pending ? ACTION_COPY[pending.action] : null;
   const dialog = (
     <Dialog visible={!!copy} icon={copy?.icon} danger={copy?.danger} title={copy?.title ?? ''}
       message={pending && copy ? `“${pending.row.name}” — ${copy.message}` : ''} confirmLabel={copy?.confirm}
@@ -668,9 +682,6 @@ export function useCampaignActions(onDone: () => void) {
   );
 
   const ask = (row: any, action: string) => setPending({ row, action });
-
-  // Duplicate needs no question — it only creates a draft.
-  useEffect(() => { if (pending?.action === 'duplicate' && !busy) run(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { ask, dialog, flashNode, flash, busyId: busy ? pending?.row?._id : null };
 }

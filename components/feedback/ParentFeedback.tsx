@@ -88,7 +88,8 @@ export default function ParentFeedback({ onBlocked }: { onBlocked: () => void })
             <Tile icon="checkmark-circle-outline" tone="green" value={child.summary.done} label="Done" caption="Feedback already given" />
             <Tile icon="time-outline" tone="blue"
               value={child.summary.nextDeadline ? ((next!.left ?? 0) <= 0 ? 'Today' : `${next!.left}d`) : '—'}
-              label="Next Deadline" caption={child.summary.nextDeadline ? fmtDay(child.summary.nextDeadline) : 'Nothing open'} />
+              label="Next Deadline" caption={child.summary.nextDeadline ? fmtDay(child.summary.nextDeadline)
+                : child.summary.openCampaigns ? 'Nothing left to do' : 'Nothing open'} />
           </Tiles>
 
           {child.summary.todo > 0 && (next?.left ?? 9) <= 3 ? (
@@ -116,13 +117,14 @@ export default function ParentFeedback({ onBlocked }: { onBlocked: () => void })
               <View style={{ flexDirection: 'row', marginTop: -4 }}>
                 {c.phase === 'open' ? <Countdown endDate={c.endDate} />
                   : c.phase === 'upcoming' ? <Tag label={`Opens ${fmtDay(c.startDate)}`} tone="blue" />
+                  : c.phase === 'paused' ? <Tag label="Paused by the school" tone="slate" />
                   : <Tag label="Finished" tone="slate" />}
               </View>
               <Text style={st.summary}>
                 <Text style={{ fontWeight: '800', color: Colors.text }}>{c.done} of {c.total}</Text> teacher{c.total === 1 ? '' : 's'} given feedback
-                {c.phase === 'finished' && c.missed === 0 ? <Text style={{ color: '#15803D', fontWeight: '700' }}>  ✓ all done</Text> : null}
+                {c.total > 0 && c.done === c.total ? <Text style={{ color: '#15803D', fontWeight: '700' }}>  ✓ all done</Text> : null}
               </Text>
-              <ProgressSplit done={c.done} missed={c.missed} todo={c.todo} upcoming={c.upcoming} />
+              <ProgressSplit done={c.done} missed={c.missed} todo={c.todo} upcoming={(c.upcoming || 0) + (c.paused || 0)} />
               <View>
                 {c.items.map((it: any, i: number) => (
                   <View key={it._id} style={[st.item, i > 0 && st.itemSep]}>

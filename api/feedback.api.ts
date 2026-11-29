@@ -32,6 +32,7 @@ export const createCampaign     = (d: any) => api.post('/feedback/campaigns', d)
 export const updateCampaign     = (id: string, d: any) => api.put(`/feedback/campaigns/${id}`, d);
 export const deleteCampaign     = (id: string) => api.delete(`/feedback/campaigns/${id}`);
 export const activateCampaign   = (id: string) => api.post(`/feedback/campaigns/${id}/activate`);
+export const deactivateCampaign = (id: string) => api.post(`/feedback/campaigns/${id}/deactivate`);
 export const closeCampaign      = (id: string) => api.post(`/feedback/campaigns/${id}/close`);
 export const archiveCampaign    = (id: string) => api.post(`/feedback/campaigns/${id}/archive`);
 export const duplicateCampaign  = (id: string, d: any = {}) => api.post(`/feedback/campaigns/${id}/duplicate`, d);

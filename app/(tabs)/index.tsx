@@ -76,7 +76,6 @@ const TEACHER_MODULES = [
   { key: 'hostelDuty', label: 'Hostel Duty', icon: 'shield-checkmark', route: '/modules/admin/hostel',  requires: 'hostelDuty' },
   { key: 'videos',     label: 'Videos',     icon: 'play-circle',      route: '/modules/teacher-videos', moduleFlag: 'videoLibrary' },
   { key: 'feedback',   label: 'My Feedback',icon: 'star',             route: '/modules/teacher-feedback', moduleFlag: 'feedback' },
-  { key: 'fbReview',   label: 'Fb Review',  icon: 'school',           route: '/modules/feedback-review',  moduleFlag: 'feedback', requires: 'isPrincipal' },
   { key: 'chat',       label: 'Chat',       icon: 'chatbubbles',      route: '/modules/chat',        moduleFlag: 'chat' },
   { key: 'alerts',     label: 'Alerts',     icon: 'notifications',    route: '/modules/alerts',      moduleFlag: 'notification' },
   { key: 'profile',    label: 'Profile',    icon: 'person-circle',    route: '/modules/profile' },
@@ -153,9 +152,11 @@ const PARENT_MODULES = [
 
 // A teacher whose designation grants ADMIN access to a module gets that module's
 // admin screens too, in the Module Admin section. Library is here (it used to
-// sit among the general modules as "Manage Lib"); feedback is absent on
-// purpose — TEACHER_MODULES carries "Fb Review", gated on isPrincipal.
+// sit among the general modules as "Manage Lib"). Teacher Feedback too since
+// Nov 2026: an admin designation runs campaigns like the school admin (the
+// read-only "Fb Review" tile it replaces could only look).
 const TEACHER_ADMIN_MODULES = [
+  { key: 'feedbackAdmin', label: 'Feedback*', icon: 'star',         route: '/modules/admin/feedback',   adminOf: 'feedback' },
   { key: 'manageLib',  label: 'Library*',    icon: 'albums',          route: '/modules/library-admin',    adminOf: 'library' },
   { key: 'attendance', label: 'Attendance*', icon: 'checkmark-done', route: '/modules/admin/attendance', adminOf: 'attendance' },
   { key: 'timetable',  label: 'Timetable*',  icon: 'calendar-number', route: '/modules/admin/timetable',  adminOf: 'timetable' },
