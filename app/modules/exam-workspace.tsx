@@ -284,7 +284,7 @@ function Questions({ xapi, exam, reload, onPublish, busy }: { xapi: XApi; exam: 
         )}
         {!editable && (
           <Text style={[s.cardSub, { marginTop: 10 }]}>
-            {exam.status !== 'draft' ? 'Published — questions are locked.' : 'Only the teacher who wrote this exam can change its questions.'}
+            {exam.status !== 'draft' ? 'Published — questions are locked.' : 'Only the school admin, the class teachers of its sections and its subject teachers can change its questions.'}
           </Text>
         )}
       </Card>
@@ -531,7 +531,7 @@ function Results({ exam, reload }: { exam: any; reload: () => void }) {
         <Text style={s.cardTitle}>Results approval</Text>
         <Text style={s.cardSub}>
           {p.needsSubjectStep
-            ? 'Two steps: the teacher who wrote it confirms the scores, then the class teacher publishes them'
+            ? 'Two steps: the teacher who set it (or its subject teacher) confirms the scores, then the class teacher publishes them'
             : 'Set by the school office — the class teacher approves and publishes'}
         </Text>
         <View style={{ marginTop: Spacing.md, gap: 12 }}>
@@ -544,7 +544,7 @@ function Results({ exam, reload }: { exam: any; reload: () => void }) {
             text={!p.needsSubjectStep ? 'Not needed — set by the school office'
               : step1 ? `Confirmed by ${data.subjectTeacherApprovedBy?.name ?? '--'}`
                 : p.canSubjectApprove ? 'Check the submissions, then confirm the scores'
-                  : `Waiting for ${data.createdBy?.name ?? 'the teacher who wrote it'}`}>
+                  : `Waiting for ${data.createdBy?.name ?? 'the teacher who set it'} or the subject teacher`}>
             {p.canSubjectApprove && (
               <ActionBtn label="Confirm scores" tone="success" onPress={() => act(() => teacherApi.subjectApproveResults(exam._id), 'Scores confirmed')} disabled={busy} />
             )}

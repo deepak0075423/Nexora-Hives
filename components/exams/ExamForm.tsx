@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Colors, Spacing, Radius } from '@/constants/theme';
 import { unwrap, FormModal, Input, Select } from '@/components/ui/kit';
@@ -8,11 +8,16 @@ import { plural } from './parts';
 /**
  * Create or edit an exam's details — for a teacher or the school office.
  *
+ * Who sits it comes first, then the subject (Nov 30 2026, as on the web):
+ * the Subject list is General Aptitude plus the subjects EVERY chosen section
+ * has (each section's `subjectIds` in the meta).
+ *
  * A teacher's form offers only what the server will accept
  * (services/examPermissions.js): any subject in a section they are class
- * teacher or vice class teacher of, and only the subjects they teach elsewhere.
- * The meta says so with `restricted`; the school office's meta is not
- * restricted, and every section of the year is open to it.
+ * teacher or vice class teacher of, and only the subjects they teach elsewhere;
+ * a section that would leave nothing to set with those already chosen is
+ * greyed out. The meta says so with `restricted`; the school office's meta is
+ * not restricted, and every section of the year is open to it.
  */
 
 const err = (e: any) => e?.data?.message ?? e?.message ?? 'Something went wrong';
@@ -57,28 +62,55 @@ export default function ExamForm({ visible, side, exam, onClose, onSaved }: {
   const restricted = !!meta?.restricted;
   const classes: any[] = meta?.classes ?? [];
   const subjects: any[] = meta?.subjects ?? [];
-  // A General Aptitude exam is open to the office, and to a class or vice class teacher.
-  const canGeneral = !restricted || classes.some((c) => c.sections.some((x: any) => x.general));
-  const allows = (sec: any) => !restricted || (f.subjectId ? (sec.subjectIds ?? []).includes(f.subjectId) : !!sec.general);
+  const byId = useMemo(() => new Map<string, any>(classes.flatMap((c) => c.sections.map((x: any) => [String(x._id), x]))), [meta]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (id: string) => subjects.find((x) => String(x._id) === String(id))?.subjectName;
 
+  /** General Aptitude (when allowed) and the subjects these sections all have. */
+  const optionsFor = (ids: string[]) => {
+    const secs = ids.map((id) => byId.get(String(id))).filter(Boolean);
+    if (!secs.length) return { any: false, general: false, list: [] as any[] };
+    // Only a class or vice class teacher may set a General exam; the office always may.
+    const general = !restricted || secs.every((x: any) => x.general);
+    let common: string[] | null = null;
+    for (const x of secs) {
+      const has = new Set<string>((x.subjectIds ?? []).map(String));
+      common = common === null ? [...has] : common.filter((id) => has.has(id));
+    }
+    const list = subjects.filter((x) => (common ?? []).includes(String(x._id)));
+    return { any: general || list.length > 0, general, list };
+  };
+  const opts = optionsFor(f.sectionIds);
+  const canAdd = (id: string) => !restricted || f.sectionIds.includes(id) || optionsFor([...f.sectionIds, id]).any;
+
+  // A teacher editing an exam that also reaches sections they don't lead or
+  // teach changes its details only: who sits it and its subject stay as set.
+  const locked = restricted && editing && !!meta && f.sectionIds.some((id) => !byId.has(id));
+
+  // The subject stays only while every chosen section has it; otherwise it
+  // goes back to General Aptitude (or the first subject left) — and says so.
+  const [note, setNote] = useState('');
+  useEffect(() => { if (visible) setNote(''); }, [visible]);
   useEffect(() => {
-    if (!visible || editing) return;
-    if (!canGeneral && !f.subjectId && subjects.length) setF((x) => ({ ...x, subjectId: subjects[0]._id }));
-  }, [visible, canGeneral, subjects.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!meta || locked || !f.sectionIds.length) return;
+    const ok = f.subjectId ? opts.list.some((x) => String(x._id) === f.subjectId) : opts.general;
+    if (ok) return;
+    const next = opts.general ? '' : String(opts.list[0]?._id ?? '');
+    if (next === f.subjectId) return;
+    if (f.subjectId) setNote(`${nameOf(f.subjectId) ?? 'That subject'} is not a subject of every chosen section, so the subject is now ${next ? nameOf(next) : 'General Aptitude'}.`);
+    setF((x) => ({ ...x, subjectId: next }));
+  }, [f.sectionIds, meta, locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Changing the subject drops the sections it can no longer go to. Sections
-  // the picker does not list are left alone — they are the server's to judge.
-  useEffect(() => {
-    const blocked = classes.flatMap((c) => c.sections.filter((x: any) => !allows(x)).map((x: any) => String(x._id)));
-    setF((x) => (x.sectionIds.some((id) => blocked.includes(id)) ? { ...x, sectionIds: x.sectionIds.filter((id) => !blocked.includes(id)) } : x));
-  }, [f.subjectId, meta]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggle = (id: string) => setF((x) => ({ ...x, sectionIds: x.sectionIds.includes(id) ? x.sectionIds.filter(s => s !== id) : [...x.sectionIds, id] }));
+  const toggle = (id: string) => {
+    if (!canAdd(id)) return;
+    setF((x) => ({ ...x, sectionIds: x.sectionIds.includes(id) ? x.sectionIds.filter(s => s !== id) : [...x.sectionIds, id] }));
+  };
 
   const reach = classes.flatMap(c => c.sections).filter((x: any) => f.sectionIds.includes(String(x._id)));
   const problems: string[] = [];
   if (!f.title.trim()) problems.push('Give the exam a title');
-  if (!f.sectionIds.length) problems.push('Choose at least one section');
+  if (!locked && !f.sectionIds.length) problems.push('Choose at least one section');
+  else if (!locked && !opts.any) problems.push('These sections share no subject you can set an exam in');
+  else if (!locked && !f.subjectId && !opts.general) problems.push('Choose a subject — General Aptitude is only for sections you are class teacher or vice class teacher of');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.examDate)) problems.push('Date must be YYYY-MM-DD');
   if (!/^\d{1,2}:\d{2}$/.test(f.startTime)) problems.push('Start time must be HH:MM');
   if (!(Number(f.duration) >= 1)) problems.push('Duration must be at least 1 minute');
@@ -90,7 +122,9 @@ export default function ExamForm({ visible, side, exam, onClose, onSaved }: {
     if (problems.length) { Alert.alert('Check the form', problems[0]); return; }
     setSaving(true);
     const body = {
-      title: f.title.trim(), subjectId: f.subjectId || null, sectionIds: f.sectionIds,
+      title: f.title.trim(),
+      // Locked: who sits it and the subject are not this teacher's to change.
+      ...(locked ? {} : { subjectId: f.subjectId || null, sectionIds: f.sectionIds }),
       examDate: f.examDate, startTime: f.startTime,
       duration: Number(f.duration), totalQuestions: Number(f.totalQuestions), totalMarks: Number(f.totalMarks),
       // 0 is a setting (no switching at all) — `Number(x) || 3` saved it as 3.
@@ -115,26 +149,21 @@ export default function ExamForm({ visible, side, exam, onClose, onSaved }: {
       submitLabel={editing ? 'Save changes' : 'Create draft'}
     >
       <Input label="Title" value={f.title} onChange={(v) => setF(x => ({ ...x, title: v }))} placeholder="e.g. Logical Reasoning Assessment" />
-      <Select
-        label="Subject"
-        value={f.subjectId}
-        onChange={(v) => setF(x => ({ ...x, subjectId: v }))}
-        placeholder={canGeneral ? 'General Aptitude (no subject)' : 'Choose a subject'}
-        options={[...(canGeneral ? [{ label: 'General Aptitude (no subject)', value: '' }] : []), ...subjects.map(s => ({ label: s.subjectName, value: String(s._id) }))]}
-      />
-      {restricted && (
-        <Text style={s.hint}>
-          {canGeneral
-            ? 'Any subject in a class you are class teacher or vice class teacher of; elsewhere, only the subjects you teach.'
-            : 'You can set exams for the subjects you are assigned to teach.'}
-        </Text>
-      )}
-
       <Text style={s.fieldLabel}>
         Who sits it{reach.length ? ` · ${plural(reach.length, 'section')} · ${plural(reach.reduce((n: number, x: any) => n + (x.students ?? 0), 0), 'student')}` : ''}
       </Text>
-      {classes.length > 0 && <Text style={s.hint}>Tap sections to include them. The number on each is its student count.</Text>}
-      {meta && classes.length === 0 ? (
+      {locked ? (
+        <>
+          <Text style={s.locked}>
+            {(exam.sections ?? []).map((x: any) => `${x.className ? `${x.className} – ` : ''}${x.sectionName ?? ''}`).filter(Boolean).join(', ') || 'Its sections'}
+          </Text>
+          <Text style={s.hint}>
+            This exam also reaches sections you are not class teacher, vice class teacher or a subject teacher of, so who sits it and its subject stay as they are — the school admin can change them.
+          </Text>
+        </>
+      ) : null}
+      {!locked && classes.length > 0 && <Text style={s.hint}>Tap sections to include them. The number on each is its student count.</Text>}
+      {locked ? null : meta && classes.length === 0 ? (
         <Text style={s.hint}>
           {restricted
             ? 'You are not a class teacher, vice class teacher or subject teacher of any section this year, so you cannot set exams. Ask your school admin to assign you.'
@@ -146,7 +175,7 @@ export default function ExamForm({ visible, side, exam, onClose, onSaved }: {
           <View style={s.pickSecs}>
             {c.sections.map((sec: any) => {
               const on = f.sectionIds.includes(String(sec._id));
-              const blocked = !allows(sec);
+              const blocked = !canAdd(String(sec._id));
               return (
                 <TouchableOpacity
                   key={sec._id}
@@ -163,6 +192,40 @@ export default function ExamForm({ visible, side, exam, onClose, onSaved }: {
           </View>
         </View>
       ))}
+
+      {locked ? (
+        <Input label="Subject" value={exam.subjectName ?? exam.subject?.subjectName ?? 'General Aptitude (no subject)'} onChange={() => {}} editable={false} />
+      ) : (
+        <Select
+          label="Subject"
+          value={f.subjectId}
+          onChange={(v) => { setNote(''); setF(x => ({ ...x, subjectId: v })); }}
+          placeholder={!f.sectionIds.length ? 'Choose who sits it first' : opts.any ? 'Choose a subject' : 'No subject to set'}
+          options={f.sectionIds.length ? [
+            ...(opts.general ? [{ label: 'General Aptitude (no subject)', value: '' }] : []),
+            ...opts.list.map(x => ({ label: x.subjectName, value: String(x._id) })),
+          ] : []}
+        />
+      )}
+      {!locked && (
+        <Text style={s.hint}>
+          {!f.sectionIds.length
+            ? 'Pick the sections first — the subjects they share appear here.'
+            : !opts.list.length
+              ? (opts.general
+                ? `${f.sectionIds.length === 1 ? 'This section has' : 'These sections share'} no subject${restricted ? ' you can set' : ''}, so only a General Aptitude exam can be set.`
+                : 'These sections share no subject you can set — choose sections where you teach the same subject.')
+              : `${plural(opts.list.length, 'subject')} ${f.sectionIds.length === 1 ? 'of this section' : 'common to the chosen sections'}${restricted ? ' that you can set' : ''}${opts.general ? ', or General Aptitude' : ''}.`}
+        </Text>
+      )}
+      {!!note && <Text style={s.note}>{note}</Text>}
+      {(locked || opts.any) && f.sectionIds.length > 0 && (
+        <Text style={s.hint}>
+          {f.subjectId
+            ? `Managed by the school admin, the class teachers and vice class teachers of these sections, and their ${nameOf(f.subjectId) ?? exam?.subjectName ?? 'subject'} teachers.`
+            : 'Managed by the school admin and the class teachers and vice class teachers of these sections.'}
+        </Text>
+      )}
 
       <Input text="date" label="Date (YYYY-MM-DD)" value={f.examDate} onChange={(v) => setF(x => ({ ...x, examDate: v }))} placeholder="2026-09-25" />
       <Input text="time" label="Start time (HH:MM, 24-hour)" value={f.startTime} onChange={(v) => setF(x => ({ ...x, startTime: v }))} placeholder="10:00" />
@@ -188,5 +251,7 @@ const s = StyleSheet.create({
   pickSecOff: { opacity: 0.4 },
   pickSecText: { fontSize: 12, fontWeight: '600', color: Colors.text },
   pickSecSub: { fontSize: 10, color: Colors.textLight },
+  locked: { fontSize: 13, fontWeight: '600', color: Colors.text, padding: 10, borderRadius: Radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.border, marginBottom: 6 },
+  note: { fontSize: 11, color: '#92400E', backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: Radius.md, padding: 8, lineHeight: 16, marginBottom: Spacing.sm },
   pickRole: { fontSize: 9, fontWeight: '800', color: '#4338CA', backgroundColor: '#E0E7FF', paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 },
 });

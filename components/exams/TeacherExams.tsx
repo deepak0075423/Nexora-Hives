@@ -66,7 +66,7 @@ export default function TeacherExams({ onBlocked }: { onBlocked: () => void }) {
       text: e.task === 'subject' ? 'Confirm the scores for the class teacher' : 'Approve and publish the results' })),
     ...exams.filter(e => e.stage === 'live').map(e => ({ e, icon: 'radio', tone: Colors.success, bg: Colors.successLight, tab: 'submissions',
       text: `Live now — ${e.submitted} of ${plural(e.eligible, 'student')} submitted` })),
-    ...exams.filter(e => e.stage === 'draft' && e.isAuthor && !e.readiness?.ready).map(e => ({ e, icon: 'alert-circle', tone: Colors.warning, bg: Colors.warningLight, tab: 'questions',
+    ...exams.filter(e => e.stage === 'draft' && e.canManage && !e.readiness?.ready).map(e => ({ e, icon: 'alert-circle', tone: Colors.warning, bg: Colors.warningLight, tab: 'questions',
       text: e.readiness?.checks?.find((c: any) => !c.ok)?.detail ?? 'Not ready to publish' })),
   ].slice(0, 4), [exams]);
 
@@ -131,8 +131,8 @@ export default function TeacherExams({ onBlocked }: { onBlocked: () => void }) {
             onPress={() => open(e)}
             footer={
               <View style={s.rowFoot}>
-                {!e.isAuthor && <Text style={s.rowTag}>Your class · {e.createdBy?.name ?? 'another teacher'}</Text>}
-                {e.stage === 'draft' && e.isAuthor && !e.readiness?.ready && (
+                {!e.isAuthor && <Text style={s.rowTag}>{e.isClassTeacher ? 'Your class' : 'Your subject'} · {e.createdBy?.name ?? 'another teacher'}</Text>}
+                {e.stage === 'draft' && e.canManage && !e.readiness?.ready && (
                   <Text style={s.rowWarn} numberOfLines={1}>{e.readiness?.checks?.find((c: any) => !c.ok)?.detail}</Text>
                 )}
                 {e.stage === 'completed' && e.averageScore != null && (
