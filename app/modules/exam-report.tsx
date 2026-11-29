@@ -272,7 +272,7 @@ export default function ExamReportScreen() {
                     <Text style={s.qMarks}>{plural(q.marks, 'mark')}</Text>
                   </View>
                   {q.questionText ? <Text style={s.qText}>{q.questionText}</Text> : null}
-                  {q.questionImage ? <View style={{ marginVertical: 6 }}><ExamImage src={q.questionImage} maxHeight={180} label={`Question ${q.number} picture`} /></View> : null}
+                  {q.questionImage ? <View style={{ marginVertical: 6 }}><ExamImage src={q.questionImage} fit={q.questionImageSize} maxHeight={180} label={`Question ${q.number} picture`} /></View> : null}
                   <Meter label="Fully right" value={q.successRate} right={q.successRate == null ? '--' : `${q.successRate}% · ${q.correct} of ${sat}`} />
                   <Text style={s.rowNote}>{q.incorrect} wrong · {q.unanswered} left blank</Text>
                   <View style={{ marginTop: 10, gap: 6 }}>

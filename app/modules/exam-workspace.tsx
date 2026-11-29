@@ -245,10 +245,12 @@ function Questions({ xapi, exam, reload, onPublish, busy }: { xapi: XApi; exam: 
       const body = {
         questionText: String(form.questionText ?? '').trim(),
         questionImage: form.questionImage || '',
+        questionImageSize: form.questionImage ? (form.questionImageSize ?? null) : null,
         questionType: form.questionType,
         options: form.questionType === 'true_false'
           ? [{ optionId: 'true', text: 'True' }, { optionId: 'false', text: 'False' }]
-          : form.options.map((o: any) => ({ optionId: o.optionId, text: String(o.text ?? '').trim(), image: o.image || '' })),
+          // A picture's size is set on the web; keep it (or drop it with the picture).
+          : form.options.map((o: any) => ({ optionId: o.optionId, text: String(o.text ?? '').trim(), image: o.image || '', imageSize: o.image ? (o.imageSize ?? null) : null })),
         correctAnswers: form.correctAnswers,
         marks: Number(form.marks),
       };
@@ -366,7 +368,7 @@ function QuestionForm({ visible, initial, exam, otherMarks, saving, onClose, onS
       <MathInput label="Question — any language; keys below for x², √, π" value={f.questionText ?? ''} maxLength={2000}
         onChange={(v) => setF((x: any) => ({ ...x, questionText: v }))} multiline placeholder="e.g. If x² + 5 = 21, what is x?" />
       <PicturePick value={f.questionImage} upload={upload} label="Add a picture to the question"
-        onChange={(url) => setF((x: any) => ({ ...x, questionImage: url }))} />
+        onChange={(url) => setF((x: any) => ({ ...x, questionImage: url, questionImageSize: null }))} />
 
       <Text style={s.formLabel}>
         {f.questionType === 'true_false' ? 'Correct answer' : 'Options'} · tick the correct {f.questionType === 'mcq_multiple' ? 'options' : 'option'}
@@ -389,7 +391,7 @@ function QuestionForm({ visible, initial, exam, otherMarks, saving, onClose, onS
                   onChange={(v) => setF((x: any) => ({ ...x, options: x.options.map((q: any, j: number) => (j === i ? { ...q, text: v } : q)) }))}
                 />
                 <PicturePick compact value={o.image} upload={upload} label="Picture"
-                  onChange={(url) => setF((x: any) => ({ ...x, options: x.options.map((q: any, j: number) => (j === i ? { ...q, image: url } : q)) }))} />
+                  onChange={(url) => setF((x: any) => ({ ...x, options: x.options.map((q: any, j: number) => (j === i ? { ...q, image: url, imageSize: null } : q)) }))} />
               </View>
             )}
           </View>

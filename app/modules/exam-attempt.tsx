@@ -276,7 +276,7 @@ export default function ExamAttemptScreen() {
             </View>
 
             {q.questionText ? <Text style={s.qText}>{q.questionText}</Text> : null}
-            {q.questionImage ? <View style={{ marginTop: 10, marginBottom: 10 }}><ExamImage src={q.questionImage} maxHeight={260} label={`Question ${current + 1} picture`} /></View> : null}
+            {q.questionImage ? <View style={{ marginTop: 10, marginBottom: 10 }}><ExamImage src={q.questionImage} fit={q.questionImageSize} maxHeight={260} label={`Question ${current + 1} picture`} /></View> : null}
             {q.questionType === 'mcq_multiple' && (
               <Text style={s.hint}>Select all that apply — it scores only if every correct option is chosen.</Text>
             )}
@@ -300,7 +300,7 @@ export default function ExamAttemptScreen() {
                     </View>
                     <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                       {o.text ? <Text style={[s.optText, { flex: 0 }, on && { fontWeight: '600', color: Colors.primary }]}>{o.text}</Text> : null}
-                      {o.image ? <ExamImage src={o.image} maxHeight={150} zoom={false} label={`Option ${letter(i)} picture`} /> : null}
+                      {o.image ? <ExamImage src={o.image} fit={o.imageSize} maxHeight={150} zoom={false} label={`Option ${letter(i)} picture`} /> : null}
                     </View>
                     {on && <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />}
                   </TouchableOpacity>

@@ -355,7 +355,7 @@ export function QuestionCard({ q, index, keyOnly, viewer = 'student', actions }:
         {actions}
       </View>
       {q.questionText ? <Text style={p.qText}>{q.questionText}</Text> : null}
-      {q.questionImage ? <View style={{ marginBottom: 8 }}><ExamImage src={q.questionImage} label={`Question ${index + 1} picture`} /></View> : null}
+      {q.questionImage ? <View style={{ marginBottom: 8 }}><ExamImage src={q.questionImage} fit={q.questionImageSize} label={`Question ${index + 1} picture`} /></View> : null}
       <View style={{ gap: 6 }}>
         {(q.options ?? []).map((o: any, i: number) => {
           const isKey = key.includes(o.optionId);
@@ -369,7 +369,7 @@ export function QuestionCard({ q, index, keyOnly, viewer = 'student', actions }:
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 {o.text ? <Text style={[p.optText, { flex: 0 }]}>{o.text}</Text> : null}
-                {o.image ? <ExamImage src={o.image} maxHeight={130} label="Option picture" /> : null}
+                {o.image ? <ExamImage src={o.image} fit={o.imageSize} maxHeight={130} label="Option picture" /> : null}
               </View>
               <View style={{ flexDirection: 'row', gap: 4 }}>
                 {!keyOnly && isSel && <Pill label={viewer === 'student' ? 'Your answer' : 'Chosen'} tone={isKey ? 'accent' : 'bad'} />}

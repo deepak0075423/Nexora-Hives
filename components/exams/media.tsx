@@ -35,8 +35,11 @@ export function examImageUrl(path?: string | null): string {
  * A question's or an option's picture, sized to its own shape. `zoom` opens
  * it full screen on a tap — off inside an answer tile, where a tap answers.
  */
-export function ExamImage({ src, maxHeight = 220, zoom = true, label = 'Question picture' }: {
+export function ExamImage({ src, maxHeight = 220, zoom = true, label = 'Question picture', fit = null }: {
   src?: string | null; maxHeight?: number; zoom?: boolean; label?: string;
+  // The size its author dragged it to on the web (Nov 2026): share of the
+  // width + height ÷ width. null = its natural size.
+  fit?: { w: number; r: number } | null;
 }) {
   const uri = examImageUrl(src);
   const [ratio, setRatio] = useState(4 / 3);
@@ -58,12 +61,13 @@ export function ExamImage({ src, maxHeight = 220, zoom = true, label = 'Question
     );
   }
 
+  const sized = !!fit && fit.w > 0 && fit.r > 0;
   const pic = (
-    <View style={[m.frame, { maxHeight }]}>
+    <View style={[m.frame, sized ? { width: `${Math.min(1, fit!.w) * 100}%` as any } : { maxHeight }]}>
       <Image
         source={{ uri }}
-        style={{ width: '100%', aspectRatio: ratio, maxHeight: maxHeight - 8 }}
-        resizeMode="contain"
+        style={sized ? { width: '100%', aspectRatio: 1 / fit!.r } : { width: '100%', aspectRatio: ratio, maxHeight: maxHeight - 8 }}
+        resizeMode={sized ? 'stretch' : 'contain'}
         onError={() => setBroken(true)}
         accessibilityLabel={label}
       />
@@ -151,7 +155,11 @@ export function PicturePick({ value, onChange, upload, label = 'Add a picture', 
 
 // ── Maths keys ────────────────────────────────────────────────────────────────
 
-const KEYS = ['²', '³', 'ⁿ', '⁻', '⁺', '⁰', '¹', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', 'ˣ', '₁', '₂', '√', '∛', 'π', 'θ', '°', '±', '×', '÷', '≠', '≈', '≤', '≥', '∞', '½'];
+const SPACED = new Set(['<', '>', '=', '≠', '≤', '≥', '≈', '+', '−', '×', '÷', '→', '⇒']);
+// + − < > and the rest, one key each (Nov 2026) — the web's toolbar, in a row.
+const KEYS = ['+', '−', '×', '÷', '=', '≠', '<', '>', '≤', '≥', '±', '(', ')', '²', '³', 'ⁿ', '⁻', '⁺', '⁰', '¹', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', 'ˣ', '₁', '₂',
+  '√', '∛', 'π', 'θ', '°', '≈', '∞', '%', '½', '¼', '¾', '[', ']', '{', '}', '|', 'α', 'β', 'γ', 'Δ', 'λ', 'μ', 'σ', 'Σ',
+  '∈', '∉', '⊂', '∪', '∩', '∅', '∴', '∵', '→', '⇒', '∑', '∫', '∠', '△', '⊥', '∥'];
 
 /**
  * A text box that takes any language, with a row of exponent and symbol keys
@@ -162,9 +170,16 @@ export function MathInput({ label, value, onChange, multiline, placeholder, maxL
 }) {
   const [sel, setSel] = useState<{ start: number; end: number }>({ start: value.length, end: value.length });
   const [focused, setFocused] = useState(false);
-  const put = (k: string) => {
+  const put = (key: string) => {
     const a = Math.min(sel.start, value.length);
     const b = Math.min(sel.end, value.length);
+    // Relations and operators go in with a space either side, never two:
+    // "x < y" — "x<y" reads as the start of markup to the server's check.
+    let k = key;
+    if (SPACED.has(key)) {
+      const before = value.slice(0, a); const after = value.slice(b);
+      k = `${before && !/\s$/.test(before) ? ' ' : ''}${key}${after.startsWith(' ') ? '' : ' '}`;
+    }
     const next = value.slice(0, a) + k + value.slice(b);
     if (maxLength && next.length > maxLength) return;
     onChange(next);
