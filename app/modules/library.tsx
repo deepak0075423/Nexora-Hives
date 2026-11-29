@@ -425,7 +425,7 @@ function SearchTab({ isTeacher, busyId, onReserve }: {
         {cats.length > 0 && (
           <Chips label="Category" value={category} onChange={setCategory}
             options={[{ label: 'All', value: '' },
-              ...cats.map((c: any) => ({ label: `${c.value} (${c.count})`, value: c.value }))]} />
+              ...cats.map((c: any) => ({ label: c.value, value: c.value }))]} />
         )}
         <Chips label="Availability" value={availability} onChange={setAvailability} options={AVAIL} />
         <Chips label="Sort by" value={sort} onChange={setSort} options={SORTS} />
