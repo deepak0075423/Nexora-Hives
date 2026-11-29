@@ -448,7 +448,15 @@ function SearchTab({ isTeacher, busyId, onReserve }: {
                   : <Pill label="No copies yet" tone="slate" />
             }
             footer={
-              b.myReservation ? (
+              // Already out with this member: nothing to reserve (the server
+              // refuses it too), so say so instead of offering it.
+              b.myLoan ? (
+                <View style={s.heldRow}>
+                  <Pill label={b.myLoan.overdue ? 'With you · overdue'
+                    : `With you${b.myLoan.dueDate ? ` · due ${new Date(b.myLoan.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`}
+                    tone={b.myLoan.overdue ? 'red' : 'green'} />
+                </View>
+              ) : b.myReservation ? (
                 <View style={s.heldRow}>
                   <Pill label={b.myReservation.status === 'ready' ? 'Ready to collect' : 'Reserved'} tone="indigo" />
                 </View>

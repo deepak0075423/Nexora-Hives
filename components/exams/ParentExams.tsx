@@ -1,6 +1,6 @@
 import { useChildChoice, childIn } from '@/utils/childChoice';
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Alert } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Alert, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@/constants/theme';
 import * as parentApi from '@/api/parent.api';
@@ -32,9 +32,16 @@ export default function ParentExams({ onBlocked }: { onBlocked: () => void }) {
   const [tab, setTab] = useState('results');
   const [open, setOpen] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
+  // The server's clock as near as we can tell (it returns serverTime).
+  const skew = useRef(0);
 
   const load = useCallback(async () => {
-    try { setRes(await parentApi.getExamResults(child ? { child } : undefined)); }
+    try {
+      const body: any = await parentApi.getExamResults(child ? { child } : undefined);
+      const at = Date.parse(body?.serverTime);
+      if (Number.isFinite(at)) skew.current = at - Date.now();
+      setRes(body);
+    }
     catch (e: any) {
       if (MODULE_BLOCKED_CODES.includes(e?.data?.code)) onBlocked();
       else Alert.alert('Could not load exams', err(e));
@@ -42,7 +49,20 @@ export default function ParentExams({ onBlocked }: { onBlocked: () => void }) {
   }, [child, onBlocked]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  // Every second, like the student's countdown (it moved every 30 s).
+  useEffect(() => { const t = setInterval(() => setNow(Date.now() + skew.current), 1000); return () => clearInterval(t); }, []);
+  const bounds = (res?.upcoming ?? []).flatMap((e: any) => [+new Date(e.opensAt), +new Date(e.closesAt)]).filter(Number.isFinite).sort((a: number, b: number) => a - b).join(',');
+  useEffect(() => {
+    const at = Date.now() + skew.current;
+    const next = bounds ? bounds.split(',').map(Number).find((x: number) => x > at) : undefined;
+    if (!next) return undefined;
+    const t = setTimeout(load, Math.min(next - at + 1200, 6 * 3600 * 1000));
+    return () => clearTimeout(t);
+  }, [bounds, load]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') load(); });
+    return () => sub.remove();
+  }, [load]);
 
   if (loading && !res) return <LoaderView />;
 
@@ -54,6 +74,10 @@ export default function ParentExams({ onBlocked }: { onBlocked: () => void }) {
   const first = current?.name?.split(/\s+/)[0] ?? 'Your child';
 
   const sat = results.filter((e) => e.attempt);
+  // Taken = every paper handed in, results out or not (it counted only
+  // released results); average and passed stay over released ones.
+  const waiting = [...pending, ...upcoming].filter((e) => ['submitted', 'auto_submitted'].includes(e.attemptStatus));
+  const liveNow = (e: any) => now >= +new Date(e.opensAt) && now <= +new Date(e.closesAt);
   const avg = sat.length ? Math.round(sat.reduce((n, e) => n + e.attempt.percentage, 0) / sat.length) : null;
   const passed = sat.filter((e) => e.attempt.passed).length;
   const trend = [...sat].reverse().slice(-6).map((e) => ({ label: e.title.split(' ')[0], value: e.attempt.percentage }));
@@ -91,10 +115,10 @@ export default function ParentExams({ onBlocked }: { onBlocked: () => void }) {
         ) : (
           <>
             <Figures>
-              <Figure label="Exams taken" value={sat.length} icon="documents" tone="info" />
+              <Figure label="Exams taken" value={sat.length + waiting.length} icon="documents" tone="info" />
               <Figure label="Average" value={avg == null ? '--' : `${avg}%`} icon="trophy" tone="success" />
               <Figure label="Passed" value={sat.length ? `${passed}/${sat.length}` : '--'} icon="checkmark-circle" tone="neutral" />
-              <Figure label="Upcoming" value={upcoming.length} icon="calendar" tone={upcoming.some(e => e.stage === 'live') ? 'success' : 'neutral'} />
+              <Figure label="Upcoming" value={upcoming.length} icon="calendar" tone={upcoming.some(liveNow) ? 'success' : 'neutral'} />
             </Figures>
 
             <SegTabs
@@ -148,7 +172,7 @@ export default function ParentExams({ onBlocked }: { onBlocked: () => void }) {
                         <Fact icon="trophy-outline" text={`${e.totalMarks} marks`} />
                       </View>
                     </View>
-                    {e.stage === 'live'
+                    {liveNow(e)
                       ? <StagePill stage="live" />
                       : <Text style={s.inText}>in {fmtGap(+new Date(e.opensAt) - now)}</Text>}
                   </View>

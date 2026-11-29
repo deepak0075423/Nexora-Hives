@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Alert } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Alert, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@/constants/theme';
@@ -28,8 +28,11 @@ function standing(e: any, now: number) {
   const done = FINISHED.includes(e.attempt?.status);
   if (done && e.resultsReleased) return 'result';
   if (done) return 'awaiting';
-  if (e.canAttempt) return 'live';
+  // Live by the clock (server-corrected), not by the `canAttempt` sent when
+  // the screen loaded — that said "not yet", so at zero the exam fell through
+  // to "missed" until a reload (Nov 2026).
   if (now < new Date(e.opensAt).getTime()) return 'upcoming';
+  if (e.status === 'published' && now <= new Date(e.closesAt).getTime()) return 'live';
   // A missed exam waits with the rest until its results are out, then moves
   // to Results as "did not sit" — it used to stay under Awaiting for good.
   return e.resultsReleased ? 'missedOut' : 'missed';
@@ -42,10 +45,17 @@ export default function StudentExams({ onBlocked }: { onBlocked: () => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<string | null>(null);
   const [starting, setStarting] = useState<any>(null);
+  // The server's clock as near as we can tell: an exam opens on ITS second.
+  const skew = useRef(0);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
-    try { setExams(unwrap(await studentApi.getExams()) ?? []); }
+    try {
+      const res: any = await studentApi.getExams();
+      const at = Date.parse(res?.serverTime);
+      if (Number.isFinite(at)) skew.current = at - Date.now();
+      setExams(unwrap(res) ?? []);
+    }
     catch (e: any) {
       if (MODULE_BLOCKED_CODES.includes(e?.data?.code)) onBlocked();
       else Alert.alert('Could not load exams', err(e));
@@ -53,7 +63,21 @@ export default function StudentExams({ onBlocked }: { onBlocked: () => void }) {
   }, [onBlocked]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now() + skew.current), 1000); return () => clearInterval(t); }, []);
+  // A fresh read just after each exam opens and closes, and when the app
+  // comes back to the front — no pull-to-refresh needed.
+  const bounds = exams.flatMap((e) => [+new Date(e.opensAt), +new Date(e.closesAt)]).filter(Number.isFinite).sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    const at = Date.now() + skew.current;
+    const next = bounds ? bounds.split(',').map(Number).find((x) => x > at) : undefined;
+    if (!next) return undefined;
+    const t = setTimeout(load, Math.min(next - at + 1200, 6 * 3600 * 1000));
+    return () => clearTimeout(t);
+  }, [bounds, load]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') load(); });
+    return () => sub.remove();
+  }, [load]);
 
   const g = useMemo(() => {
     const out: Record<string, any[]> = { live: [], upcoming: [], awaiting: [], missed: [], missedOut: [], result: [] };
