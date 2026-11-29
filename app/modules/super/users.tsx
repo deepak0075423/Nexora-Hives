@@ -11,6 +11,27 @@ import {
   Select, Badge, SegTabs, confirmAsync,
 } from '@/components/ui/kit';
 
+/** "5 min ago", "3 h ago", "yesterday", "12 days ago" — then the date. */
+function ago(d: string | Date, now = Date.now()) {
+  const ms = now - new Date(d).getTime();
+  if (ms < 60_000) return 'just now';
+  const min = Math.floor(ms / 60_000);
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const days = Math.floor(h / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 30) return `${days} days ago`;
+  return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+/** Last sign-in · last seen, as one line under the person (Nov 2026). */
+function activityLine(u: any) {
+  const login = u.lastLoginAt ? `Last login ${ago(u.lastLoginAt)}` : u.isFirstLogin ? 'Never signed in' : 'Last login not recorded yet';
+  const online = u.lastSeenAt && Date.now() - new Date(u.lastSeenAt).getTime() < 5 * 60_000;
+  const seen = online ? 'active now' : u.lastSeenAt ? `seen ${ago(u.lastSeenAt)}` : 'not seen yet';
+  return `${login} · ${seen}`;
+}
+
 const ROLE_TABS = [
   { key: '', label: 'All' },
   { key: 'school_admin', label: 'Admins' },
@@ -133,7 +154,7 @@ export default function SuperUsersScreen() {
                   key={u._id}
                   icon="person" iconColor={Colors.info} iconBg={Colors.infoLight}
                   title={u.name + (u._id === me?._id ? ' (you)' : '')}
-                  sub={`${u.email}\n${(u.role ?? '').replace('_', ' ')}${u.school?.name ? ` · ${u.school.name}` : ''}`}
+                  sub={`${u.email}\n${(u.role ?? '').replace('_', ' ')}${u.school?.name ? ` · ${u.school.name}` : ''}\n${activityLine(u)}`}
                   right={<Badge label={u.isActive === false ? 'inactive' : 'active'} />}
                   onPress={() => {
                     Alert.alert(u.name, u.email, [
