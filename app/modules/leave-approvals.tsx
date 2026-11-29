@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { FocusRow } from '@/components/FocusHighlight';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Colors, Spacing, Typography } from '@/constants/theme';
 import * as teacherApi from '@/api/teacher.api';
 import ModuleDisabled from '@/components/ModuleDisabled';
@@ -32,6 +32,12 @@ export default function LeaveApprovalsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [disabled, setDisabled] = useState(false);
+  // A leave-admin designation approves under Manage Leave only (Nov 2026):
+  // a notification that opened this screen takes them there instead.
+  const router = useRouter();
+  useEffect(() => {
+    if (data?.approvalsIn === 'manage') router.replace('/modules/admin/leave' as any);
+  }, [data?.approvalsIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [action, setAction] = useState<{ type: 'approve' | 'reject'; leave: any } | null>(null);
   const [comment, setComment] = useState('');
@@ -98,7 +104,9 @@ export default function LeaveApprovalsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={Colors.primary} />}
       >
         {loading ? <LoaderView /> : data?.isApprover === false ? (
-          <Empty icon="checkmark-done-outline" text="You are not an approver for any leave type" />
+          <Empty icon="checkmark-done-outline" text={data?.approvalsIn === 'manage'
+            ? 'You approve leave under Manage Leave'
+            : 'You are not an approver for any leave type'} />
         ) : (
           <>
             <SegTabs tabs={TABS} active={status} onChange={changeTab} />
