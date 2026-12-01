@@ -26,8 +26,9 @@ export const owing = (m: any) => Number(m?.payable != null ? m.payable : m?.amou
 export const payableMonths = (months: any[] = []) =>
   months.filter(m => m?.payStatus !== 'cancelled' && owing(m) > 0.004);
 
+// An overdue month is paid with its late fine (Dec 2026) — the server prices it the same.
 export const amountFor = (months: any[], otherDue: number, count: number) =>
-  round((otherDue || 0) + payableMonths(months).slice(0, count).reduce((s, m) => s + owing(m), 0));
+  round((otherDue || 0) + payableMonths(months).slice(0, count).reduce((s, m) => s + owing(m) + (Number(m.lateFine) || 0), 0));
 
 export const keysFor = (months: any[], count: number) =>
   payableMonths(months).slice(0, count).map(m => m.monthKey);
@@ -88,7 +89,7 @@ export default function MonthPicker({
               {names ? <Text style={s.sub} numberOfLines={1}>{names}</Text> : null}
               {m.amountPaid > 0 ? <Text style={s.sub}>{money(m.amountPaid)} already paid</Text> : null}
             </View>
-            <Text style={s.amt}>{money(owing(m))}</Text>
+            <Text style={s.amt}>{money(owing(m) + (Number(m.lateFine) || 0))}</Text>
           </Pressable>
         );
       })}

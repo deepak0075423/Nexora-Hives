@@ -25,7 +25,9 @@ import MonthPicker, { payableMonths, amountFor, keysFor, dueCount } from '@/comp
 const MONTH_STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
   paid:      { label: 'Paid', tone: 'success' },
   partial:   { label: 'Part paid', tone: 'warning' },
-  due:       { label: 'Due', tone: 'danger' },
+  due:       { label: 'Due', tone: 'warning' },
+  // Past its due date with money owed — it carries the late fine (Dec 2026).
+  overdue:   { label: 'Overdue', tone: 'danger' },
   upcoming:  { label: 'Upcoming', tone: 'neutral' },
   awaiting:  { label: 'Awaiting approval', tone: 'warning' },
   cancelled: { label: 'Cancelled', tone: 'neutral' },
