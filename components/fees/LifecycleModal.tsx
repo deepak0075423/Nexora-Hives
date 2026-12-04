@@ -45,13 +45,15 @@ export default function LifecycleModal({
   const structures: string[] = impact?.structures ?? [];
   const canDelete = kind === 'structure' && impact && (impact.charged ?? 0) <= 0;
 
-  const run = async (label: string, fn: () => Promise<any>, done: string) => {
+  // `done` is the message, or reads it from the answer (charging says what it did).
+  const run = async (label: string, fn: () => Promise<any>, done: string | ((res: any) => [string, string])) => {
     setBusy(label);
     try {
-      await fn();
+      const res = await fn();
       onDone();
       onClose();
-      Alert.alert('Done', done);
+      const [title, body] = typeof done === 'function' ? done(res) : ['Done', done];
+      Alert.alert(title, body);
     } catch (err: any) {
       Alert.alert('Could not do that', err?.message ?? 'Please try again.');
     } finally { setBusy(''); }
@@ -118,7 +120,14 @@ export default function LifecycleModal({
                   <ActionBtn label={busy === 'demand' ? 'Charging…' : 'Charge the months so far'} tone="info" disabled={!!busy}
                     onPress={() => run('demand',
                       () => feesApi.generateDemand(row._id, { newFrom: newFromCurrent ? 'current' : 'start' }),
-                      'Charged every month that has come and was not charged yet.')} />
+                      (res) => {
+                        // What was charged — or, when nothing was, why (no students, already charged, not due yet).
+                        const d = res?.data ?? res ?? {};
+                        if ((d.generated ?? 0) > 0) {
+                          return ['Charged', `${d.generated} student${d.generated === 1 ? '' : 's'} charged ${money(d.amount)}${d.concession > 0 ? `, less ${money(d.concession)} in concessions` : ''}.`];
+                        }
+                        return ['Nothing charged', d.message || res?.message || 'Nobody was charged.'];
+                      })} />
                 ) : null}
               </View>
               {kind === 'structure' ? (
