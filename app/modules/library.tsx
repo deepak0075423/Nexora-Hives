@@ -364,6 +364,11 @@ function SearchTab({ isTeacher, busyId, onReserve }: {
   const [category, setCategory] = useState('');
   const [availability, setAvailability] = useState('');
   const [sort, setSort] = useState('title_asc');
+  // The search applies as you type (Dec 2026 — as on the web), once typing pauses.
+  useEffect(() => {
+    const t = setTimeout(() => setApplied(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
   const [res, setRes] = useState<any>(null);
   const [busy, setBusy] = useState(false);
 
