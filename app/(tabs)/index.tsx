@@ -307,6 +307,8 @@ function StudentContent({ data, schoolModules, holidays }: {
   const prev    = data?.attendancePrev;
   const exams   = data?.upcomingExams ?? [];
   const balance = data?.feeBalance ?? 0;
+  // Sent by the family and waiting for the office: not due, not settled yet.
+  const awaiting = data?.feeAwaiting ?? 0;
   const perf    = data?.performance;
   const delta   = (att?.percentage != null && prev?.percentage != null)
     ? att.percentage - prev.percentage : null;
@@ -353,7 +355,7 @@ function StudentContent({ data, schoolModules, holidays }: {
             label="Fees Due"
             value={balance > 0 ? money(balance) : '✓ Clear'}
             valueColor={balance > 0 ? TONE.bad : TONE.good}
-            caption={balance > 0 ? 'Payable now' : 'Nothing outstanding'}
+            caption={awaiting > 0 ? `${balance > 0 ? 'Payable now · ' : ''}${money(awaiting)} awaiting approval` : (balance > 0 ? 'Payable now' : 'Nothing outstanding')}
             onPress={() => router.push('/modules/fees' as any)}
             actionLabel={balance > 0 ? 'Pay now' : 'View receipt'}
             wide={!on('attendance') || !on('aptitudeExam')}
@@ -585,6 +587,7 @@ function ParentContent({ data, schoolModules, holidays, childId, onPickChild }: 
   const prev    = child?.attendancePrev;
   const exams   = child?.upcomingExams ?? [];
   const balance = child?.feeBalance ?? 0;
+  const awaiting = child?.feeAwaiting ?? 0;
   const perf    = child?.performance;
   const delta   = (att?.percentage != null && prev?.percentage != null)
     ? att.percentage - prev.percentage : null;
@@ -663,7 +666,7 @@ function ParentContent({ data, schoolModules, holidays, childId, onPickChild }: 
                 label="Fees Due"
                 value={balance > 0 ? money(balance) : '✓ Clear'}
                 valueColor={balance > 0 ? TONE.bad : TONE.good}
-                caption={balance > 0 ? 'Payable now' : 'Nothing outstanding'}
+                caption={awaiting > 0 ? `${balance > 0 ? 'Payable now · ' : ''}${money(awaiting)} awaiting approval` : (balance > 0 ? 'Payable now' : 'Nothing outstanding')}
                 onPress={() => router.push('/modules/fees' as any)}
                 actionLabel={balance > 0 ? 'Pay now' : 'View receipt'}
                 wide={!on('attendance') || !on('aptitudeExam')}

@@ -33,9 +33,13 @@ export const amountFor = (months: any[], otherDue: number, count: number) =>
 export const keysFor = (months: any[], count: number) =>
   payableMonths(months).slice(0, count).map(m => m.monthKey);
 
-/** Months already charged and unpaid — what "pay what is due" means. */
+/**
+ * How many months "pay what is due" ticks: up to the last month that is
+ * charged or past its due date (months are paid oldest first). The server's
+ * summary and the web page use the same rule.
+ */
 export const dueCount = (months: any[] = []) =>
-  payableMonths(months).filter(m => m.chargedAmount > 0).length;
+  payableMonths(months).reduce((n, m, i) => (m.chargedAmount > 0 || m.payStatus === 'overdue' ? i + 1 : n), 0);
 
 export default function MonthPicker({
   months = [], otherDue = 0, count, onCount, sym = '₹',
@@ -87,6 +91,7 @@ export default function MonthPicker({
                 {m.monthLabel} <Text style={[s.tag, m.chargedAmount > 0 && { color: Colors.danger }]}>· {tag}</Text>
               </Text>
               {names ? <Text style={s.sub} numberOfLines={1}>{names}</Text> : null}
+              {m.concession > 0 ? <Text style={[s.sub, { color: '#15803d' }]}>{money(m.concession)} concession taken off</Text> : null}
               {m.amountPaid > 0 ? <Text style={s.sub}>{money(m.amountPaid)} already paid</Text> : null}
             </View>
             <Text style={s.amt}>{money(owing(m) + (Number(m.lateFine) || 0))}</Text>

@@ -33,6 +33,13 @@ const MONTH_STATUS: Record<string, { label: string; tone: 'success' | 'warning' 
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
+/** How often a fee head is charged, in the family's words. */
+/** How often a concession is given. */
+const GIVEN: Record<string, string> = { monthly: 'Every month', yearly: 'Once a year', one_time: 'One time' };
+const FREQUENCY: Record<string, string> = {
+  recurring: 'Monthly', quarterly: 'Quarterly', half_yearly: 'Half-yearly', yearly: 'Yearly', one_time: 'One time',
+};
+
 /** What is left to pay on a month — net of anything awaiting approval. */
 const owing = (m: any) => Number(m?.payable != null ? m.payable : m?.amountDue) || 0;
 
@@ -137,9 +144,11 @@ export default function FeesScreen() {
     setCount(dueCount(book?.monthlySchedule ?? []) || (unpaid.length ? 1 : 0));
     // Money already sent and not yet approved is not owed again: suggesting
     // the gross figure is how a family pays the same month twice.
+    // The server's "due now" already leaves that money out (book.summary);
+    // an older server sends the gross figure, so it is taken off here.
     const owed = Number(book?.dueTotal ?? book?.balance ?? 0);
     const waiting = Number(book?.pendingTotal ?? 0);
-    const left = Math.max(0, Math.round((owed - waiting) * 100) / 100);
+    const left = book?.summary ? Number(book.summary.dueNow) || 0 : Math.max(0, Math.round((owed - waiting) * 100) / 100);
     setPayForm(f => ({ ...f, amount: left > 0 ? String(left) : '' }));
     setShowPay(true);
   };
@@ -182,6 +191,9 @@ export default function FeesScreen() {
   // A receipt exists only for an approved payment.
   const receipts: any[] = payments.filter((p: any) => p.paymentStatus === 'completed');
   const items: any[] = book?.resolved?.items ?? [];
+  // The fee heads behind the schedule: what each costs, how often, and over the year.
+  const heads: any[] = book?.feeHeads ?? [];
+  const headsTotal = heads.reduce((t: number, h: any) => t + (Number(h.total) || 0), 0);
   const concessions: any[] = book?.concessions ?? [];
 
   return (
@@ -208,7 +220,7 @@ export default function FeesScreen() {
                 <Text style={s.bannerLabel}>Outstanding {book.activeYear?.yearName ? `· ${book.activeYear.yearName}` : ''}</Text>
                 <Text style={s.bannerAmount}>{money(book.dueTotal ?? book.balance)}</Text>
                 <Text style={s.bannerSub}>
-                  Charged {money(book.totalCharged)} · Paid {money(book.totalPaid)}
+                  {book.totalFees != null ? `Total fees ${money(book.totalFees)}` : `Charged ${money(book.totalCharged)}`} · Paid {money(book.totalPaid)}
                   {book.totalConcession > 0 ? ` · Concession ${money(book.totalConcession)}` : ''}
                 </Text>
               </View>
@@ -228,7 +240,7 @@ export default function FeesScreen() {
               </View>
             ) : null}
 
-            {(book.dueTotal > 0 || book.balance > 0) && (
+            {(book.summary ? book.summary.dueNow > 0 : (book.dueTotal > 0 || book.balance > 0)) && (
               <View style={{ marginBottom: Spacing.md }}>
                 <ActionBtn label={`Pay Now (${money(book.suggestedAmount || book.dueTotal)})`} tone="success" onPress={openPay} />
               </View>
@@ -243,20 +255,32 @@ export default function FeesScreen() {
               tabs={[
                 { key: 'overview', label: 'Fee Structure' },
                 { key: 'schedule', label: 'Monthly Schedule' },
-                { key: 'payments', label: `Payments (${payments.length})` },
-                { key: 'receipts', label: `Receipts (${receipts.length})` },
+                { key: 'payments', label: 'Payments' },
+                { key: 'receipts', label: 'Receipts' },
               ]}
               active={tab} onChange={setTab}
             />
 
             {tab === 'overview' && (
               <>
-                {items.length === 0 ? (
+                {heads.length > 0 ? (
+                  <Card>
+                    {heads.map((h: any) => (
+                      <KV key={h.key}
+                        label={`${h.name}${FREQUENCY[h.type] ? ` · ${FREQUENCY[h.type]}` : ''}`}
+                        value={`${money(h.amount)}${h.times > 1 ? ` × ${h.times}` : ''}`} />
+                    ))}
+                    <KV label="Total for the year" value={<Text style={{ fontWeight: '800', color: Colors.text }}>{money(headsTotal)}</Text>} />
+                    {book.resolved?.dueDay ? <KV label="Due day" value={`${book.resolved.dueDay} of every month`} /> : null}
+                  </Card>
+                ) : book.showFeeHeads === false ? (
+                  <Empty icon="pricetag-outline" text="Your school shows fees as one amount per month — see Monthly Schedule" />
+                ) : items.length === 0 ? (
                   <Empty icon="pricetag-outline" text="No fee structure assigned yet" />
                 ) : (
                   <Card>
                     {items.map((it: any, i: number) => (
-                      <KV key={i} label={it.feeHead?.name ?? it.name ?? `Item ${i + 1}`} value={money(it.amount)} />
+                      <KV key={i} label={it.feeHead?.name ?? it.feeName ?? it.name ?? `Item ${i + 1}`} value={money(it.amount)} />
                     ))}
                     <KV label="Total" value={<Text style={{ fontWeight: '800', color: Colors.text }}>{money(book.resolved?.totalAmount)}</Text>} />
                     {book.resolved?.dueDay ? <KV label="Due day" value={`${book.resolved.dueDay} of every month`} /> : null}
@@ -268,7 +292,7 @@ export default function FeesScreen() {
                     {concessions.map((c: any, i: number) => (
                       <Card key={i}>
                         <KV label={c.concession?.name ?? 'Concession'}
-                          value={c.concession?.concessionType === 'percentage' ? `${c.concession.value}%` : money(c.concession?.value)} />
+                          value={`${c.concession?.concessionType === 'percentage' ? `${c.concession.value}%` : money(c.concession?.value)}${GIVEN[c.concession?.frequency] ? ` · ${GIVEN[c.concession.frequency]}` : ''}`} />
                       </Card>
                     ))}
                   </>
@@ -284,12 +308,14 @@ export default function FeesScreen() {
                     <Text style={s.monthName}>{m.monthLabel ?? m.monthKey ?? `Month ${i + 1}`}</Text>
                     <Text style={s.monthSub}>
                       {money(m.totalAmount)}
+                      {m.concession > 0 ? ` · after ${money(m.concession)} concession` : ''}
                       {m.amountPaid > 0 ? ` · paid ${money(m.amountPaid)}` : ''}
                       {owing(m) > 0 ? ` · due ${money(owing(m))}` : ''}
                       {m.dueDate ? ` · by ${fmtDate(m.dueDate)}` : ''}
                     </Text>
                   </View>
-                  <Badge label={MONTH_STATUS[m.payStatus]?.label ?? m.payStatus ?? '--'}
+                  {/* A month its concession covers in full has nothing to pay. */}
+                  <Badge label={m.waived && m.payStatus === 'paid' ? 'Waived' : (MONTH_STATUS[m.payStatus]?.label ?? m.payStatus ?? '--')}
                     tone={MONTH_STATUS[m.payStatus]?.tone ?? 'neutral'} />
                 </View>
               ))
