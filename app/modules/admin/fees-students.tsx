@@ -10,6 +10,16 @@ import {
   MODULE_BLOCKED_CODES,
 } from '@/components/ui/kit';
 
+// Where a student stands for the year, and a month of their schedule — the
+// words the web's Student Fees uses. "Pending" owes and has paid nothing.
+const STATUS: Record<string, [string, 'success' | 'warning' | 'danger' | 'neutral']> = {
+  paid: ['Paid', 'success'], partial: ['Partial', 'warning'], pending: ['Pending', 'danger'], none: ['Nothing due', 'neutral'],
+};
+const MONTH: Record<string, [string, 'success' | 'warning' | 'danger' | 'neutral']> = {
+  paid: ['Paid', 'success'], partial: ['Part paid', 'warning'], due: ['Due', 'danger'], overdue: ['Overdue', 'danger'],
+  upcoming: ['Upcoming', 'neutral'], awaiting: ['Awaiting approval', 'warning'], waived: ['Waived', 'success'],
+};
+
 export default function AdminFeesStudentsScreen() {
   const [list, setList] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -84,6 +94,7 @@ export default function AdminFeesStudentsScreen() {
 
   const assignment = detail?.assignment;
   const payments: any[] = detail?.payments ?? [];
+  const months: any[] = detail?.months ?? [];
 
   return (
     <>
@@ -104,7 +115,7 @@ export default function AdminFeesStudentsScreen() {
                 icon="person" iconColor="#DB2777" iconBg="#FCE7F3"
                 title={row.student?.name ?? '--'}
                 sub={`${row.student?.class?.name ?? ''} ${row.student?.section?.name ?? ''} · Total ${fmtMoney(row.totalAmount)} · Due ${fmtMoney(row.dueAmount)}`}
-                right={<Badge label={row.status} />}
+                right={<Badge label={(STATUS[row.status] ?? [row.status, 'neutral'])[0]} tone={(STATUS[row.status] ?? [row.status, 'neutral'])[1]} />}
                 onPress={() => openDetail(row._id)}
               />
             ))}
@@ -118,12 +129,46 @@ export default function AdminFeesStudentsScreen() {
       </ScrollView>
 
       <FormModal visible={!!detail} title={detail?.student?.name ?? 'Fee Detail'} onClose={() => setDetail(null)}>
-        <KV label="Total" value={fmtMoney(detail?.totalAmount ?? assignment?.totalAmount)} />
-        <KV label="Paid" value={fmtMoney(detail?.paidAmount)} />
-        <KV label="Due" value={fmtMoney(detail?.dueAmount)} />
-        {(detail?.items ?? assignment?.items ?? []).map((it: any, i: number) => (
-          <KV key={i} label={it.feeHead?.name ?? it.name ?? `Item ${i + 1}`} value={fmtMoney(it.amount)} />
-        ))}
+        {/* The student's fee book: the whole year, what is paid, what is asked
+            for now — the figures the web's Student Fees shows. */}
+        <KV label="Total fees (year)" value={fmtMoney(detail?.totalAmount ?? assignment?.totalAmount)} />
+        {(detail?.waived ?? 0) > 0 ? <KV label="Concession (in the total)" value={fmtMoney(detail?.waived)} /> : null}
+        <KV label="Paid" value={fmtMoney(detail?.paidAmount ?? detail?.paid)} />
+        <KV label="Due now" value={fmtMoney(detail?.dueAmount ?? detail?.balance)} />
+        {(detail?.advance ?? 0) > 0 ? <KV label="Paid in advance" value={fmtMoney(detail?.advance)} /> : null}
+        {(detail?.awaiting ?? 0) > 0 ? <KV label="Awaiting approval" value={fmtMoney(detail?.awaiting)} /> : null}
+        {detail?.structureName ? <KV label="Fee structure" value={detail.structureName} /> : null}
+
+        {(detail?.items ?? []).length > 0 && (
+          <>
+            <Text style={{ ...(Typography.label as object), color: Colors.text, marginTop: Spacing.md, marginBottom: 6 }}>Fee heads</Text>
+            {(detail?.items ?? []).map((it: any, i: number) => (
+              <KV key={i} label={`${it.name ?? `Item ${i + 1}`}${it.times > 1 ? ` · ${fmtMoney(it.each)} × ${it.times}` : ''}`} value={fmtMoney(it.amount)} />
+            ))}
+          </>
+        )}
+
+        {months.length > 0 && (
+          <>
+            <Text style={{ ...(Typography.label as object), color: Colors.text, marginTop: Spacing.md, marginBottom: 6 }}>Months</Text>
+            {months.map((m: any) => {
+              const [word, tone] = MONTH[m.status] ?? [m.status, 'neutral'];
+              return (
+                <View key={m.monthKey} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: Colors.border }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: Colors.text }}>{m.monthLabel}</Text>
+                    <Text style={{ fontSize: 11.5, color: Colors.textSecondary, marginTop: 2 }}>
+                      {`${fmtMoney(m.paid)} paid of ${fmtMoney(m.total)}`}
+                      {m.concession > 0 ? ` · ${fmtMoney(m.concession)} concession` : ''}
+                      {m.lateFine > 0 ? ` · + ${fmtMoney(m.lateFine)} late fine` : ''}
+                    </Text>
+                  </View>
+                  <Badge label={word} tone={tone} />
+                </View>
+              );
+            })}
+          </>
+        )}
         {payments.length > 0 && (
           <>
             <KV label="Payments" value={`${payments.length} transaction(s)`} />

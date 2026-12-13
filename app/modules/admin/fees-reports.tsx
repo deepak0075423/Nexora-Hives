@@ -77,7 +77,7 @@ export default function AdminFeesReportsScreen() {
                 <RowItem key={s._id}
                   icon="person" iconColor={Colors.danger} iconBg={Colors.dangerLight}
                   title={s.name}
-                  sub={`Total ${fmtMoney(s.total)} · Paid ${fmtMoney(s.paid)}`}
+                  sub={`${s.classLabel ? `${s.classLabel} · ` : ''}Year ${fmtMoney(s.total)} · Paid ${fmtMoney(s.paid)}`}
                   right={<Text style={{ fontSize: 13, fontWeight: '700', color: Colors.danger }}>{fmtMoney(s.due)}</Text>}
                 />
               ))}

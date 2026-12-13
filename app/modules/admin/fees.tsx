@@ -53,11 +53,15 @@ export default function AdminFeesDashboardScreen() {
           <>
             <StatRow>
               <StatTile label="Collected" value={fmtMoney(data?.totalCollected)} icon="trending-up" tone="success" />
+              {/* Every month that has fallen due and is not paid yet (the web's figure). */}
               <StatTile label="Pending Dues" value={fmtMoney(data?.pendingDues)} icon="alert-circle" tone="danger" />
             </StatRow>
             <StatRow>
               <StatTile label="Transactions" value={data?.totalTransactions ?? '--'} icon="swap-horizontal" tone="info" />
               <StatTile label="Students" value={data?.totalStudents ?? '--'} icon="people" tone="neutral" />
+            </StatRow>
+            <StatRow>
+              <StatTile label="Students with dues" value={data?.studentsOwing ?? '--'} icon="person-remove" tone="warning" />
             </StatRow>
 
             {LINKS.map(l => (
