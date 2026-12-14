@@ -156,6 +156,12 @@ function TeacherResults() {
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={s.lineName} numberOfLines={1}>{x.subjectName}</Text>
                           <Text style={s.lineSub}>{x.sheet.entered} of {x.sheet.total} entered · {x.gradeOnly ? 'graded' : `${x.inParts ? 'in parts · ' : ''}max ${x.maxMarks}`}{x.examDate ? ` · ${fmtDay(x.examDate)}` : ''}</Text>
+                          {/* Still to be sat: its marks open after it (the server refuses them before). */}
+                          {e.open && x.sat === false ? (
+                            <Text style={[s.lineSub, { color: Colors.warning, fontWeight: '600' }]}>
+                              {x.examDate ? `Opens after the paper, ${fmtDay(x.examDate)}` : `Opens once the exam is over, ${fmtDay(e.endDate)}`}
+                            </Text>
+                          ) : null}
                         </View>
                         <Pill label={sh.label} fg={sh.fg} bg={sh.bg} />
                         <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />

@@ -283,7 +283,7 @@ export default function ResultSettingsScreen() {
                 <View style={x.bandHead}><Text style={[x.small, { flex: 1.2 }]}>Grade</Text><Text style={[x.small, { flex: 1 }]}>From %</Text><Text style={[x.small, { flex: 1 }]}>Point</Text><Text style={[x.small, { width: 64 }]}>Result</Text><View style={{ width: 34 }} /></View>
                 {d.bands.map((b) => (
                   <View key={b.id} style={x.bandRow}>
-                    <TextInput text="code" style={[x.input, x.cell, { flex: 1.2 }]} value={b.grade} maxLength={6} onChangeText={(v) => set({ bands: d.bands.map((y) => (y.id === b.id ? { ...y, grade: v } : y)) })} accessibilityLabel="Grade" />
+                    <TextInput text="grade" style={[x.input, x.cell, { flex: 1.2 }]} value={b.grade} maxLength={6} onChangeText={(v) => set({ bands: d.bands.map((y) => (y.id === b.id ? { ...y, grade: v } : y)) })} accessibilityLabel="Grade" />
                     <TextInput style={[x.input, x.cell, { flex: 1 }]} value={b.min} keyboardType="decimal-pad" onChangeText={(v) => set({ bands: d.bands.map((y) => (y.id === b.id ? { ...y, min: v } : y)) })} accessibilityLabel="Starts at" />
                     <TextInput style={[x.input, x.cell, { flex: 1 }]} value={b.point} placeholder="—" placeholderTextColor={Colors.textLight} keyboardType="decimal-pad" onChangeText={(v) => set({ bands: d.bands.map((y) => (y.id === b.id ? { ...y, point: v } : y)) })} accessibilityLabel="Grade point" />
                     <TouchableOpacity style={[x.pass, !b.pass && x.fail]} onPress={() => set({ bands: d.bands.map((y) => (y.id === b.id ? { ...y, pass: !y.pass } : y)) })}>

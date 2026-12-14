@@ -23,6 +23,7 @@
  *            and . , ' - ( ) / & — at least one letter (never only a number),
  *            starting with a letter or a digit
  *   code     an ID or a number with letters: English letters, digits and - / _ .
+ *   grade    a grade's name (A++, B+, C-, A1): English letters, digits and + -
  *   upper    capital letters and digits; small letters typed become capitals
  *   digits   digits only;  decimal  digits and one decimal point
  *   email    letters, digits and @ . _ % + - '
@@ -37,7 +38,7 @@
  * browser starts a tag (<script, </b, <!--), so that "<" is dropped.
  */
 export type TextKind =
-  | 'text' | 'name' | 'letters' | 'place' | 'title' | 'words' | 'sentence' | 'phrase' | 'code' | 'upper' | 'digits' | 'decimal'
+  | 'text' | 'name' | 'letters' | 'place' | 'title' | 'words' | 'sentence' | 'phrase' | 'code' | 'grade' | 'author' | 'isbn' | 'upper' | 'digits' | 'decimal'
   | 'email' | 'token' | 'any'
   | 'pincode' | 'aadhaar' | 'pan' | 'ifsc' | 'gstin' | 'account' | 'uan' | 'hsn' | 'otp' | 'date' | 'time';
 
@@ -73,6 +74,7 @@ export const KINDS: Record<TextKind, Rule> = {
   // A holiday's name or description (Nov 2026): a few symbols, and at least one letter — never only a number.
   phrase:  { keep: /[^A-Za-z0-9 .,'()\/&-]/g, ok: /^(?=[^A-Za-z]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .,'()\/&-]*$/, msg: (l: string, v = '') => (!/[A-Za-z]/.test(v) ? `${l} must have at least one letter — it cannot be only numbers or symbols` : /^[^A-Za-z0-9]/.test(v) ? `${l} must start with a letter or a number` : `${l} can only have English letters, numbers, spaces and . , ' - ( ) / &`) },
   code:    { keep: /[^A-Za-z0-9/._-]/g, ok: /^[A-Za-z0-9/._-]+$/, msg: (l) => `${l} can only have English letters, numbers and - / _ .` },
+  grade:   { keep: /[^A-Za-z0-9+-]/g, ok: /^[A-Za-z0-9][A-Za-z0-9+-]*$/, msg: (l) => `${l} must start with a letter or a number and can only have English letters, numbers and + -` },
   author:  { keep: /[^A-Za-z .,'-]/g, ok: /^[A-Za-z][A-Za-z .,'-]*$/, msg: (l) => `${l} can only have English letters, spaces and . ' - (commas between names)` },
   isbn:    { keep: /[^0-9Xx -]/g, ok: /^[0-9Xx -]+$/, msg: (l) => `${l} can only have digits, hyphens, spaces and X` },
   upper:   { upper: true, keep: /[^A-Z0-9]/g, ok: /^[A-Z0-9]+$/, msg: (l) => `${l} can only have capital letters and numbers` },

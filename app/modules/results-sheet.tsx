@@ -174,7 +174,8 @@ export default function ResultsSheetScreen() {
       say(
         correcting ? 'Correction saved' : final ? 'Marks submitted' : 'Draft saved',
         testId && final
-          ? (res?.autoApproved || out?.autoApproved ? 'Submitted and approved — students can see their marks now.' : 'Submitted — the class teacher approves the marks before students see them.')
+          // Every class test now goes for approval — to its class teacher and to the school office (Dec 2026).
+          ? (res?.autoApproved || out?.autoApproved ? 'Submitted and approved — students can see their marks now.' : 'Submitted for approval — the class teacher or the school office approves the marks before students see them.')
           : final ? (res?.examStatus === 'SUBMITTED' || out?.examStatus === 'SUBMITTED' ? 'Every subject is in, so the exam has gone to the class teacher.' : 'Your marks are in.')
             : 'You can finish the sheet later.',
       );
@@ -229,7 +230,8 @@ export default function ResultsSheetScreen() {
     ? (data.exam?.status === 'SUBMITTED'
       ? `Read the marks, then approve them for students to see — or send them back to ${data.teachers?.[0] || 'the teacher'} with a reason.`
       : data.exam?.status === 'FINAL_APPROVED' ? 'Approved — students and parents can see these marks.' : 'This test is with its teacher; its marks are changed by the teacher who set it.')
-    : LOCKED[data.exam?.status] || (data.exam?.archived ? 'This exam is archived.' : 'These marks can no longer be changed here.');
+    // A paper or test still ahead says when its marks open (the server's `notSat`, Dec 2026).
+    : data.notSat || LOCKED[data.exam?.status] || (data.exam?.archived ? 'This exam is archived.' : 'These marks can no longer be changed here.');
   const canReview = review && data.exam?.status === 'SUBMITTED';
 
   return (
