@@ -32,9 +32,14 @@ const shareOf = (n: number, sm: any = {}) => {
   return counted ? Math.round(((n || 0) / counted) * 100) : null;
 };
 /** A past working day someone could ask to have corrected. */
+// Any past day but a leave day (Dec 2026, as on the web): a wrong time can be
+// corrected, and time worked on a holiday or weekly off recorded.
 const canRegularize = (d: any) => d && d.key < todayKey()
-  && (d.status === 'absent' || (d.status === 'present' && (!d.checkIn || !d.checkOut)));
+  && ['absent', 'present', 'holiday', 'weekend'].includes(d.status);
 const HMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
+/** '8:05' / '08:05' → minutes after midnight. */
+const minutesOf = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const pad5 = (t: string) => (t && t.length === 4 ? `0${t}` : t);
 
 export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
   refreshKey: number; onBlocked: (e: any) => boolean; scrollRef: React.RefObject<ScrollView | null>;
@@ -244,21 +249,34 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
     return () => { live = false; };
   }, [visible, form.date]);
 
-  const blocked = day && ['leave', 'half-day', 'holiday', 'weekend'].includes(day.status);
+  // Leave is settled under Leave; every other past day can be asked about —
+  // on a holiday or weekly off the times are recorded as time worked (Dec 2026).
+  const blocked = day && ['leave', 'half-day'].includes(day.status);
+  const offDay  = day && ['holiday', 'weekend'].includes(day.status);
+  const recorded = day && (day.checkIn || day.checkOut)
+    ? ` Recorded: in ${day.checkIn ? fmtClock(day.checkIn) : 'missing'}, out ${day.checkOut ? fmtClock(day.checkOut) : 'missing'}.` : '';
   const submit = async () => {
     setProblem('');
+    const checkIn = pad5(form.checkIn.trim());
+    const checkOut = pad5(form.checkOut.trim());
     if (!form.date) return setProblem('Pick the day');
-    if (!form.checkIn && !form.checkOut) return setProblem('Enter the missed clock-in and/or clock-out time');
-    if ((form.checkIn && !HMM.test(form.checkIn)) || (form.checkOut && !HMM.test(form.checkOut))) return setProblem('Times are HH:MM, 24-hour — e.g. 08:05 or 15:30');
+    if (blocked) return setProblem('A leave day is settled under Leave, not here');
+    if (!checkIn || !checkOut) return setProblem('Enter both the clock-in and the clock-out time');
+    if (!HMM.test(checkIn) || !HMM.test(checkOut)) return setProblem('Times are HH:MM, 24-hour — e.g. 08:05 or 15:30');
+    if (minutesOf(checkOut) <= minutesOf(checkIn)) return setProblem(`The clock-out must be later than the clock-in (${fmtClock(checkIn)})`);
+    if (day && (day.checkIn || day.checkOut) && (day.checkIn || '') === checkIn && (day.checkOut || '') === checkOut) {
+      return setProblem('Those are the times already recorded — change the one that is wrong');
+    }
     if (!form.reason.trim()) return setProblem('Give a reason');
     setSaving(true);
-    try { await teacherApi.submitRegularization({ ...form, reason: form.reason.trim() }); onSaved(); }
+    try { await teacherApi.submitRegularization({ ...form, checkIn, checkOut, reason: form.reason.trim() }); onSaved(); }
     catch (e) { setProblem(errText(e)); }
     finally { setSaving(false); }
   };
 
   return (
-    <Sheet visible={visible} icon="document-text-outline" title="Request Regularization" subtitle="Enter only the punch you missed. The school office approves it."
+    <Sheet visible={visible} icon="document-text-outline" title="Request Regularization"
+      subtitle="Your recorded punches are filled in — correct the time that is wrong or add the one you missed. The school office approves it."
       onClose={onClose} busy={saving}
       footer={<><Btn flex label="Cancel" onPress={onClose} disabled={saving} /><Btn flex kind="primary" label="Send for approval" busy={saving} disabled={!!blocked} onPress={submit} /></>}>
       {problem ? <Callout tone="red" body={problem} /> : null}
@@ -267,17 +285,18 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
       </Field>
       {form.date ? (loadingDay ? <ActivityIndicator color={BRAND} style={{ marginBottom: 12 }} /> : day ? (
         <Callout tone={blocked ? 'warn' : 'info'} body={
-          day.status === 'present' ? `Recorded: in ${day.checkIn ? fmtClock(day.checkIn) : 'missing'}, out ${day.checkOut ? fmtClock(day.checkOut) : 'missing'}.`
+          day.status === 'present' ? recorded.trim()
             : day.status === 'absent' ? 'No punches recorded — this day currently counts as absent.'
-            : blocked ? `${OFF_LABEL[day.status]}${day.label ? ` (${day.label})` : ''} — there is nothing to regularize.`
+            : offDay ? `${day.status === 'holiday' ? `${day.label || 'A holiday'} is a holiday` : 'A weekly off'} — attendance is not owed. If you worked, enter your times; once approved they are recorded as time worked.${recorded}`
+            : blocked ? `${OFF_LABEL[day.status]}${day.label ? ` (${day.label})` : ''} — a leave day is settled under Leave, not here.`
             : 'Nothing is owed on this day.'} />
       ) : null) : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <Field label="Clock-in (HH:MM)"><Box text="time" value={form.checkIn} onChange={(v) => setForm((f) => ({ ...f, checkIn: v }))} placeholder="08:05" keyboardType="numbers-and-punctuation" maxLength={5} label="Clock-in time" /></Field>
+          <Field label="Clock-in (HH:MM)" required><Box text="time" value={form.checkIn} onChange={(v) => setForm((f) => ({ ...f, checkIn: v }))} placeholder="08:05" keyboardType="numbers-and-punctuation" maxLength={5} label="Clock-in time" /></Field>
         </View>
         <View style={{ flex: 1 }}>
-          <Field label="Clock-out (HH:MM)"><Box text="time" value={form.checkOut} onChange={(v) => setForm((f) => ({ ...f, checkOut: v }))} placeholder="15:30" keyboardType="numbers-and-punctuation" maxLength={5} label="Clock-out time" /></Field>
+          <Field label="Clock-out (HH:MM)" required><Box text="time" value={form.checkOut} onChange={(v) => setForm((f) => ({ ...f, checkOut: v }))} placeholder="15:30" keyboardType="numbers-and-punctuation" maxLength={5} label="Clock-out time" /></Field>
         </View>
       </View>
       <Field label="Reason" required>

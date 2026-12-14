@@ -119,6 +119,17 @@ export default function AttendanceScreen() {
       loadRequests(); loadOverview();
     } catch (e) { flash.bad(errText(e)); throw e; }
   };
+  const cancel = async (r: any) => {
+    try {
+      await studentApi.cancelCorrection(r._id);
+      flash.good('Request cancelled');
+      loadRequests(); loadOverview();
+    } catch (e) {
+      flash.bad(errText(e));
+      loadRequests();   // it may have been decided meanwhile — show what it is now
+      throw e;
+    }
+  };
 
   if (disabled) return (<><Stack.Screen options={{ title: 'Attendance' }} /><ModuleDisabled /></>);
   if (role === 'teacher') return <Stack.Screen options={{ title: 'Attendance' }} />;
@@ -178,7 +189,7 @@ export default function AttendanceScreen() {
         ) : (
           requests == null ? <Loading /> : (
             <RequestsBody requests={requests} who={parent ? 'parent' : 'student'} name={name} onReply={parent ? undefined : reply}
-              onError={flash.bad} wrap={(id, card) => <FocusRow id={id} scrollRef={scrollRef}>{card}</FocusRow>}
+              onCancel={parent ? undefined : cancel} onError={flash.bad} wrap={(id, card) => <FocusRow id={id} scrollRef={scrollRef}>{card}</FocusRow>}
               emptyBody={parent ? `${name} can ask for a correction from their own account when a mark looks wrong.` : 'When a mark looks wrong, use Request Correction and your teacher will review it.'} />
           )
         )}

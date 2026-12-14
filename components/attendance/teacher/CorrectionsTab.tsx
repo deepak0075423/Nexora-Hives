@@ -93,6 +93,8 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
           <Chips label="Status" value={status} onChange={setStatus} options={[
             { value: '', label: `All (${counts.all})` }, { value: 'pending', label: `Pending (${counts.pending})` },
             { value: 'approved', label: `Approved (${counts.approved})` }, { value: 'rejected', label: `Rejected (${counts.rejected})` },
+            // Withdrawn by the student while it waited (Dec 2026).
+            { value: 'cancelled', label: `Cancelled (${counts.cancelled ?? 0})` },
           ]} />
           {sections.length > 1 ? (
             <Chips label="Section" value={section} onChange={setSection}

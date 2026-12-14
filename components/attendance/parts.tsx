@@ -48,6 +48,8 @@ export const STATUS: Record<string, StatusStyle> = {
   rejected:   { label: 'Rejected',   dot: '#DC2626', bg: '#FEE2E2', fg: '#B91C1C', line: '#FECACA' },
   waiting:    { label: 'Pending',    dot: '#CA8A04', bg: '#FEF3C7', fg: '#92400E', line: '#FDE68A' },
   reply:      { label: 'Reply needed', dot: '#CA8A04', bg: '#FEF3C7', fg: '#92400E', line: '#FDE68A' },
+  // A correction the student withdrew while it waited (Dec 2026).
+  cancelled:  { label: 'Cancelled',  dot: '#94A3B8', bg: '#F1F5F9', fg: '#475569', line: '#E2E8F0' },
 };
 export const statusOf = (k?: string | null) => STATUS[String(k || 'unmarked')] || STATUS.unmarked;
 
@@ -592,6 +594,7 @@ const EVENT: Record<string, { title: string; tone: string }> = {
   approved:       { title: 'Approved',                   tone: 'green' },
   rejected:       { title: 'Rejected',                   tone: 'red' },
   corrected:      { title: 'Corrected by the teacher',   tone: 'indigo' },
+  cancelled:      { title: 'Cancelled by the student',   tone: 'muted' },
 };
 const ROLE: Record<string, string> = { student: 'Student', teacher: 'Teacher', school_admin: 'School Office' };
 
@@ -600,7 +603,7 @@ export function requestSteps(r: any, waitingFor: 'student' | 'teacher-view' | 's
   const steps: Step[] = (r.history || []).map((h: any, i: number) => ({
     key: `${h.event}-${h.at}-${i}`,
     tone: EVENT[h.event]?.tone || 'indigo',
-    title: EVENT[h.event]?.title || h.event,
+    title: h.event === 'cancelled' && waitingFor === 'student-view' ? 'You cancelled this request' : EVENT[h.event]?.title || h.event,
     by: h.byName ? `By ${h.byName}${ROLE[h.role] ? ` (${ROLE[h.role]})` : ''}` : '',
     at: h.at,
     message: h.event === 'submitted' ? '' : h.message,

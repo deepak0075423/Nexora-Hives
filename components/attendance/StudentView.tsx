@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as studentApi from '@/api/student.api';
+import { confirmAsync } from '@/components/ui/kit';
 import {
   BRAND, INK, MUTE, TEXT, LINE, MARKS, statusOf,
   Card, Tiles, Tile, Change, StatusPill, Btn, Callout, Blank, Chips, Avatar,
@@ -310,14 +311,27 @@ export function RequestTiles({ requests }: { requests: any[] }) {
   );
 }
 
-export function RequestCard({ request: r, who, name, onReply, onError }: {
+export function RequestCard({ request: r, who, name, onReply, onCancel, onError }: {
   request: any; who: 'student' | 'parent'; name?: string;
-  onReply?: (r: any, text: string, files: Picked[]) => Promise<void>; onError?: (m: string) => void;
+  onReply?: (r: any, text: string, files: Picked[]) => Promise<void>;
+  onCancel?: (r: any) => Promise<void>; onError?: (m: string) => void;
 }) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<Picked[]>([]);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  // The student may withdraw their own request while it waits (Dec 2026); one
+  // the teacher raised, or one already decided, stays.
+  const canCancel = who === 'student' && !!onCancel && r.status === 'pending' && r.source !== 'teacher';
+  const cancel = async () => {
+    const yes = await confirmAsync('Cancel this request?',
+      `Your request to change ${fmtDay(r.date)} from ${(LABEL[r.currentStatus || 'unmarked'] || '').toLowerCase()} to ${(LABEL[r.requestedStatus] || '').toLowerCase()} will be withdrawn and your teacher will no longer review it. The mark stays as it is.`,
+      'Cancel Request');
+    if (!yes) return;
+    setCancelling(true);
+    try { await onCancel?.(r); } catch { /* the screen says why */ } finally { setCancelling(false); }
+  };
   const question = [...(r.history || [])].reverse().find((h: any) => h.event === 'info_requested');
   const steps = requestSteps(r, who === 'student' ? 'student-view' : 'parent-view');
   const shown = all ? steps : steps.slice(-3);
@@ -372,13 +386,19 @@ export function RequestCard({ request: r, who, name, onReply, onError }: {
           <Text style={[v.body, { color: '#78350F', flex: 1 }]}>{question.byName || 'The teacher'} asked: “{question.message}” — {firstName(name)} can reply from their own account.</Text>
         </View>
       )) : null}
+      {canCancel ? (
+        <View style={v.rqFoot}>
+          <Btn small kind="reject" icon="close" label="Cancel Request" busy={cancelling} onPress={cancel} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-export function RequestsBody({ requests, who, name, loading, onReply, onError, emptyBody, wrap }: {
+export function RequestsBody({ requests, who, name, loading, onReply, onCancel, onError, emptyBody, wrap }: {
   requests: any[]; who: 'student' | 'parent'; name?: string; loading?: boolean;
-  onReply?: (r: any, text: string, files: Picked[]) => Promise<void>; onError?: (m: string) => void; emptyBody: string;
+  onReply?: (r: any, text: string, files: Picked[]) => Promise<void>;
+  onCancel?: (r: any) => Promise<void>; onError?: (m: string) => void; emptyBody: string;
   /** Wraps each card — the screen uses it to let a notification flag one. */
   wrap?: (id: string, card: React.ReactNode) => React.ReactNode;
 }) {
@@ -397,7 +417,7 @@ export function RequestsBody({ requests, who, name, loading, onReply, onError, e
       {loading && !requests.length ? <ActivityIndicator color={BRAND} style={{ marginVertical: 30 }} />
         : list.length === 0 ? <Card><Blank icon="document-text-outline" title={requests.length ? 'Nothing with that status' : 'No correction requests'} body={requests.length ? 'Try another filter.' : emptyBody} /></Card>
         : list.map((r) => {
-          const card = <RequestCard key={r._id} request={r} who={who} name={name} onReply={onReply} onError={onError} />;
+          const card = <RequestCard key={r._id} request={r} who={who} name={name} onReply={onReply} onCancel={onCancel} onError={onError} />;
           return wrap ? <React.Fragment key={r._id}>{wrap(String(r._id), card)}</React.Fragment> : card;
         })}
       <HowItWorks who={who} />
@@ -555,6 +575,7 @@ const v = StyleSheet.create({
   rq: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: LINE, padding: 14, marginBottom: 12, gap: 10 },
   rqWaiting: { borderColor: '#F8D77A', backgroundColor: '#FFFDF5' },
   rqHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rqFoot: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F3F7' },
   reason: { fontSize: 13.5, color: '#334155', lineHeight: 19 },
   remarks: { flexDirection: 'row', gap: 8, padding: 9, borderRadius: 8, backgroundColor: '#F8FAFC' },
   trail: { borderTopWidth: 1, borderTopColor: '#F1F3F7', paddingTop: 12 },

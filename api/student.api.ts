@@ -15,6 +15,8 @@ export const getMyCorrections   = () => api.get('/student/correction');
 // Multipart: date, attendance, requestedStatus, reason, attachments[] (≤3, 5 MB each)
 export const submitCorrection   = (data: FormData) => api.post('/student/correction/submit', data, { headers: { 'Content-Type': 'multipart/form-data' } });
 export const replyCorrection    = (id: string, data: FormData) => api.post(`/student/correction/${id}/reply`, data, { headers: { 'Content-Type': 'multipart/form-data' } });
+// Withdraw my own request while it is still pending.
+export const cancelCorrection   = (id: string) => api.post(`/student/correction/${id}/cancel`);
 export const getExams         = () => api.get('/student/exams');
 export const getAttempt       = (id: string) => api.get(`/student/exams/${id}/attempt`);
 export const saveAnswer       = (id: string, data: object) => api.post(`/student/exams/${id}/save-answer`, data);
