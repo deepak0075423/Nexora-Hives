@@ -25,7 +25,6 @@ export const getSchoolLedger     = () => api.get('/fees/admin/ledger');
 // on (with `cancelUnpaid` / `catchUp`), and deleting one that charged nobody.
 export const structureImpact     = (id: string) => api.get(`/fees/admin/fee-structures/${id}/impact`);
 export const toggleFeeStructure  = (id: string, data?: object) => api.patch(`/fees/admin/fee-structures/${id}/toggle`, data ?? {});
-export const deleteFeeStructure  = (id: string) => api.delete(`/fees/admin/fee-structures/${id}`);
 export const generateDemand      = (id: string, data?: object) => api.post(`/fees/admin/fee-structures/${id}/generate-demand`, data ?? {});
 // A fee head that is switched off charges nothing, anywhere.
 export const feeHeadImpact       = (id: string) => api.get(`/fees/admin/fee-heads/${id}/impact`);

@@ -2,16 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
 import * as feesApi from '@/api/fees.api';
-import { unwrap, FormModal, ActionBtn, Toggle, fmtMoney, confirmAsync } from '@/components/ui/kit';
+import { unwrap, FormModal, ActionBtn, Toggle } from '@/components/ui/kit';
 
 /**
  * Switching a fee structure or a fee head off and on, from the phone.
  *
  * "Off" means the same thing here as on the website and in the server: it
- * stops charging from now on, and never touches what has already been
- * charged. Because none of it can be undone by tapping the other way, the
- * sheet loads what the action would touch — how many students, how much
- * charged, how much still to come — and shows it before offering the button.
+ * stops charging from now on, and — for a structure — nobody is asked for it
+ * or can pay it while it is off (what it charged and nobody paid is on hold,
+ * and is owed again when it is switched back on). The sheet loads what the
+ * action would touch — how many students, how much charged, how much still
+ * to come — and shows it before offering the button.
+ *
+ * Nothing is deleted from here (Dec 2026): a structure is switched off.
  *
  * `kind` picks which endpoint answers: a structure charges one class or
  * section, a head charges in every structure that carries it.
@@ -43,7 +46,6 @@ export default function LifecycleModal({
   const on = row.isActive !== false;
   const missed: string[] = impact?.missedMonths ?? [];
   const structures: string[] = impact?.structures ?? [];
-  const canDelete = kind === 'structure' && impact && (impact.charged ?? 0) <= 0;
 
   // `done` is the message, or reads it from the answer (charging says what it did).
   const run = async (label: string, fn: () => Promise<any>, done: string | ((res: any) => [string, string])) => {
@@ -65,7 +67,9 @@ export default function LifecycleModal({
       : feesApi.toggleFeeHead(row._id, {})),
     cancelUnpaid
       ? 'Switched off, and the unpaid charges were cancelled.'
-      : 'Switched off. What it already charged stays on those accounts.');
+      : kind === 'structure'
+        ? 'Switched off. Nobody can pay it while it is off; what was paid stays.'
+        : 'Switched off. What it already charged stays on those accounts.');
 
   const toggleOn = () => run('on',
     () => (kind === 'structure'
@@ -104,13 +108,21 @@ export default function LifecycleModal({
 
           {on ? (
             <>
-              <Text style={s.line}>
-                Switching it off stops it charging from now on{kind === 'head' ? ', in every structure that carries it' : ''}.
-                What it has already charged stays on those accounts — nobody is refunded by switching something off.
-              </Text>
               {kind === 'structure' ? (
-                <Toggle label="Also cancel the unpaid charges"
-                  sub={`Writes off ${money(impact.unpaid)}. Money already paid is untouched, and so is any month a family has paid for while the office has yet to approve it.`}
+                <Text style={s.line}>
+                  Switching it off stops it charging, and nobody is asked for it or can pay it while it is off — not
+                  students, not parents, not the office.{impact.unpaid > 0 ? ` The ${money(impact.unpaid)} still unpaid is put on hold and is owed again if you switch it back on.` : ''} Money
+                  already paid stays as it is.
+                </Text>
+              ) : (
+                <Text style={s.line}>
+                  Switching it off stops it charging from now on, in every structure that carries it, and it cannot be
+                  added to a structure while it is off. What it has already charged stays on those accounts.
+                </Text>
+              )}
+              {kind === 'structure' && impact.unpaid > 0 ? (
+                <Toggle label="Cancel the unpaid charges for good"
+                  sub={`Writes off ${money(impact.unpaid)} instead of holding it — it does not come back when the structure is switched on. Money already paid is untouched, and so is any month a family has paid for while the office has yet to approve it.`}
                   value={cancelUnpaid} onChange={setCancelUnpaid} />
               ) : null}
               <View style={s.actions}>
@@ -148,29 +160,15 @@ export default function LifecycleModal({
               ) : (
                 <Text style={s.line}>Charging resumes: anything due up to this month is posted now, and each new month as it arrives.</Text>
               )}
+              {kind === 'structure' && impact.unpaid > 0 ? (
+                <Text style={s.line}>The {money(impact.unpaid)} it charged that nobody has paid is owed again once it is on.</Text>
+              ) : null}
               <View style={s.actions}>
                 <ActionBtn label={busy === 'on' ? 'Switching on…' : 'Switch on'} tone="success" disabled={!!busy} onPress={toggleOn} />
               </View>
             </>
           )}
 
-          {kind === 'structure' ? (
-            canDelete ? (
-              <View style={s.actions}>
-                <ActionBtn label={busy === 'del' ? 'Deleting…' : 'Delete this structure'} tone="danger" disabled={!!busy}
-                  onPress={async () => {
-                    const yes = await confirmAsync('Delete structure',
-                      'It has charged nobody, so deleting it leaves no trace on any account. Its class and section assignments go with it.', 'Delete');
-                    if (yes) run('del', () => feesApi.deleteFeeStructure(row._id), 'Structure deleted.');
-                  }} />
-              </View>
-            ) : (
-              <Text style={s.note}>
-                It has already charged {money(impact.charged)}, so it cannot be deleted — it is the record of what those
-                families were billed for. Switch it off instead.
-              </Text>
-            )
-          ) : null}
         </>
       )}
     </FormModal>
@@ -194,6 +192,5 @@ const s = StyleSheet.create({
   statValue: { ...Typography.label, color: Colors.text, marginTop: 2 },
   line: { ...Typography.caption, color: Colors.textSecondary, lineHeight: 18, marginBottom: Spacing.sm },
   bad: { color: Colors.danger, fontWeight: '700' },
-  note: { ...Typography.caption, color: Colors.textLight, lineHeight: 18, marginTop: Spacing.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.sm, marginBottom: Spacing.sm },
 });
