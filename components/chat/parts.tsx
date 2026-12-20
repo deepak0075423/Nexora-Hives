@@ -18,6 +18,8 @@ import {
   C, avatarColor, initials, chatName, isGroup, listTime, clock, dayLabel, sameDay, lastSeen,
   previewText, personLine, fitsInline, fileHref, ROLE_LABEL,
 } from './format';
+// Chat attachments are private (Dec 2026): a picture is asked for with the reader's file token.
+import { privateImage } from '@/utils/fileAccess';
 
 type Ion = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -375,7 +377,7 @@ function Bubble({ msg, mine, chat, peerOnline, isAdmin, observer, myId, actions,
               {header}
               {(msg.attachments || []).map((a: any, i: number) => (
                 /^image\//.test(a.fileType || '')
-                  ? <Image key={i} source={{ uri: fileHref(a.fileUrl) }} style={st.attImage} />
+                  ? <Image key={i} source={privateImage(fileHref(a.fileUrl))} style={st.attImage} />
                   : <View key={i} style={st.attFile}><Ionicons name="document-outline" size={16} color={C.brand} /><Text style={st.attName} numberOfLines={1}>{a.originalName || 'Attachment'}</Text></View>
               ))}
               {inline ? (

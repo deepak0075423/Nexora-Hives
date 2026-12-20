@@ -33,3 +33,27 @@ export const getLogs = (params?: object) => api.get('/super-admin/logs', { param
 // ── Notifications ────────────────────────────────────────────────────────────
 export const getNotifications = ()             => api.get('/super-admin/notifications');
 export const sendNotification = (data: object) => api.post('/super-admin/notifications/send', data);
+
+// ── File storage — where every school's files are kept (Zata, or the server) ─
+// The same endpoints as the web's Storage screens (school-backend
+// controllers/storageAdmin). A connection is proven against the store before it
+// is saved, so those calls get longer than the app's usual thirty seconds.
+const SLOW = { timeout: 90000 };
+export const getStorage        = ()             => api.get('/super-admin/storage');
+export const testStorage       = (data: object) => api.post('/super-admin/storage/test', data, SLOW);
+export const connectStorage    = (data: object) => api.put('/super-admin/storage', data, SLOW);
+export const disconnectStorage = ()             => api.post('/super-admin/storage/disconnect');
+export const reconnectStorage  = ()             => api.post('/super-admin/storage/reconnect', null, SLOW);
+export const removeStorage     = ()             => api.delete('/super-admin/storage');
+export const checkStorage      = ()             => api.post('/super-admin/storage/check', null, SLOW);
+export const moveStorage       = (direction: 'to_zata' | 'to_local') => api.post('/super-admin/storage/move', { direction });
+export const cancelStorageMove = ()             => api.post('/super-admin/storage/move/cancel');
+// Reads every record of every school to find each older file's owner — no time limit.
+export const organiseStorage   = ()             => api.post('/super-admin/storage/organise', null, { timeout: 0 });
+export const retryStorage      = ()             => api.post('/super-admin/storage/retry', null, { timeout: 0 });
+export const getStorageSchools = ()             => api.get('/super-admin/storage/schools');
+export const getStorageFiles   = (params?: object) => api.get('/super-admin/storage/files', { params });
+export const deleteStorageFile  = (id: string)    => api.delete(`/super-admin/storage/files/${id}`);
+export const deleteStorageFiles = (ids: string[]) => api.post('/super-admin/storage/files/delete', { ids });
+/** Where one kept file is read from — asked for with the session, never opened as a plain link. */
+export const storageFilePath   = (id: string, download = false) => `/super-admin/storage/files/${id}/content${download ? '?download=1' : ''}`;

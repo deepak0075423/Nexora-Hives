@@ -122,6 +122,8 @@ const SUPER_ADMIN_MODULES = [
   { key: 'users',      label: 'Users',      icon: 'people',           route: '/modules/super/users' },
   { key: 'permissions',label: 'Permissions',icon: 'key',              route: '/modules/super/permissions' },
   { key: 'admGroups',  label: 'Adm. Groups', icon: 'git-branch',      route: '/modules/super/admission-groups' },
+  // Where every school's files are kept — Zata, or the server (Dec 2026).
+  { key: 'storage',    label: 'Storage',    icon: 'cloud-upload',     route: '/modules/super/storage' },
   { key: 'logs',       label: 'Logs',       icon: 'list',             route: '/modules/super/logs' },
   { key: 'sendAlert',  label: 'Send Alert', icon: 'megaphone',        route: '/modules/send-notification' },
   { key: 'alerts',     label: 'Alerts',     icon: 'notifications',    route: '/modules/alerts' },

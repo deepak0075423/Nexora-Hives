@@ -1,8 +1,9 @@
 /**
  * Opening private uploads on the phone (Oct 2026).
  *
- * Admission papers, staff papers, leave and attendance attachments and the
- * Documents module's files are no longer public (server services/privateFiles).
+ * Admission papers, staff papers, leave and attendance attachments, the
+ * Documents module's files and (Dec 2026) chat attachments are not public
+ * (server services/privateFiles).
  * The server reads who is asking from a 12-hour FILE TOKEN; the web keeps it in
  * a cookie, but a phone browser or <Image> carries none of the app's cookies,
  * so `withFileToken(url)` puts it on the address instead. The token is fetched
@@ -13,7 +14,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import api from '@/api/axios';
 
-export const PRIVATE_UPLOAD = /\/uploads\/(student-docs|staff-docs|leave-docs|attendance-docs|documents)\//i;
+export const PRIVATE_UPLOAD = /\/uploads\/(student-docs|staff-docs|leave-docs|attendance-docs|documents|chat)\//i;
 
 let token = '';
 let timer: ReturnType<typeof setTimeout> | null = null;
