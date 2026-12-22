@@ -17,6 +17,8 @@ import { experienceText } from '@/utils/validators';
 interface ProfileData {
   user: { name: string; email: string; phone?: string; role: string; profileImage?: string };
   profile: Record<string, any> | null;
+  // A student's parents, by name (Dec 2026) — from the linked parent record.
+  family?: { father?: string; mother?: string; guardian?: string; guardianRelation?: string };
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -244,6 +246,19 @@ export default function ProfileScreen() {
           {data?.profile && (
             <Block title={role === 'teacher' ? 'Professional' : role === 'student' ? 'Academic' : role === 'parent' ? 'Family' : undefined}>
               <RoleInfoBlock role={role} p={data.profile} />
+            </Block>
+          )}
+
+          {/* ── A student's parents (Dec 2026, the user's QA list) ───── */}
+          {role === 'student' && data && (
+            <Block title="Parents">
+              <InfoItem icon="person-outline" label="Father's Name" value={data.family?.father || 'Not recorded'} />
+              <InfoItem icon="person-outline" label="Mother's Name" value={data.family?.mother || 'Not recorded'} />
+              {data.family?.guardian ? (
+                <InfoItem icon="person-outline"
+                  label={data.family.guardianRelation ? `Guardian (${data.family.guardianRelation})` : 'Guardian'}
+                  value={data.family.guardian} />
+              ) : null}
             </Block>
           )}
 

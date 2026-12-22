@@ -8,6 +8,7 @@ import { isEmail, isPhone } from '@/utils/validators';
 import { STATES_AND_UTS, isPincode } from '@/utils/indiaStates';
 import { GENDERS, snapToOption, isOptionOrBlank } from '@/utils/formOptions';
 import { fatherOrHusbandLabel } from '@/utils/fatherOrHusband';
+import { textError } from '@/utils/textRules';
 import { FormModal, Input, Select, SectionTitle, ActionBtn } from '@/components/ui/kit';
 import ExistingDoc from '@/components/ExistingDoc';
 
@@ -249,7 +250,9 @@ export default function TeacherFormModal({ visible, onClose, onCreated, designat
         || need('bankAccountNumber', 'Account number')
         || (!/^\d{6,20}$/.test(String(form.bankAccountNumber).replace(/\s/g, '')) ? 'Account number must be 6–20 digits' : null)
         || need('bankIfsc', 'IFSC code')
-        || (!IFSC_RE.test(String(form.bankIfsc).trim()) ? 'IFSC looks invalid (e.g. HDFC0001234)' : null)
+        // The rule's own words — "11 characters", or that the fifth is always zero.
+        || (!IFSC_RE.test(String(form.bankIfsc).trim())
+          ? (textError(String(form.bankIfsc), 'IFSC code', 'ifsc') || 'IFSC code must be 11 characters, like HDFC0001234') : null)
         || need('bankBranch', 'Branch name');
     }
     if (n === 7) {
@@ -267,7 +270,7 @@ export default function TeacherFormModal({ visible, onClose, onCreated, designat
     const emailChanged = typedEmail.toLowerCase() !== String((teacher as any)?.email || '').toLowerCase();
     if (step === 2 && (!editing || emailChanged)) {
       try {
-        const res: any = await adminApi.checkEmail(typedEmail, 'teacher');
+        const res: any = await adminApi.checkEmail(typedEmail, 'teacher', form.name.trim());
         // A new teacher may already have an account at another school, or be a
         // parent here — only an address that cannot become a teacher HERE stops
         // the form. An edit can only move to an address nobody uses.

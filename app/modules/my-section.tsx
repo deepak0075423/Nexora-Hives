@@ -272,9 +272,11 @@ export default function MySectionScreen() {
                     <Text style={s.annTitle} numberOfLines={1}>{a.title}</Text>
                     <Text style={s.annDate}>{shortDate(a.createdAt)}</Text>
                   </View>
-                  {/* Set on a notice the teacher posted to a class other than their own. */}
+                  {/* The class every notice went to (Dec 2026); who posted it when
+                      somebody else did — a subject teacher, the vice class teacher. */}
                   {a.where ? <Text style={s.annWhere} numberOfLines={1}>{a.where}</Text> : null}
                   {a.message ? <Text style={s.annBody} numberOfLines={3}>{a.message}</Text> : null}
+                  {a.by ? <Text style={s.annBy} numberOfLines={1}>Posted by {a.by}{a.byRole ? ` · ${a.byRole}` : ''}</Text> : null}
                 </View>
               ))}
             </Panel>
@@ -336,6 +338,7 @@ const s = StyleSheet.create({
   annDate: { fontSize: 10.5, color: Colors.textLight },
   annWhere: { fontSize: 10.5, fontWeight: '700', color: Colors.textSecondary, marginTop: 2 },
   annBody: { fontSize: 11.5, color: Colors.textSecondary, marginTop: 3, lineHeight: 16 },
+  annBy: { fontSize: 11.5, color: Colors.textLight, marginTop: 4 },
 
   mons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mon: {

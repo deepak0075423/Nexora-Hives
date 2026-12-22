@@ -102,7 +102,8 @@ export default function StudentAnalyticsDetailScreen() {
           )}
         </View>
 
-        <SegTabs tabs={tabs} active={tab} onChange={setTab} />
+        {/* One tab is no choice: with only General, the page is just General. */}
+        {tabs.length > 1 && <SegTabs tabs={tabs} active={tab} onChange={setTab} />}
 
         {tab === 'general'    && <GeneralTab g={g} />}
         {tab === 'attendance' && <AttendanceTab a={data.attendance} />}
@@ -167,10 +168,16 @@ function GeneralTab({ g }: any) {
         <KV label="Vice class teacher" value={g.placement.viceClassTeacher?.name || '--'} />
       </VizCard>
 
+      {/* Father's and mother's names first (Dec 2026), then the parent account. */}
       <VizCard title="Parent / guardian">
         {g.parent ? (
           <>
-            <KV label="Name" value={g.parent.name} />
+            <KV label="Father's name" value={g.family?.father || 'Not on file'} />
+            <KV label="Mother's name" value={g.family?.mother || 'Not on file'} />
+            {g.family?.guardian
+              ? <KV label={g.family.guardianRelation ? `Guardian (${g.family.guardianRelation})` : 'Guardian'} value={g.family.guardian} />
+              : null}
+            <KV label="Parent account" value={g.parent.name} />
             <KV label="Email" value={g.parent.email} />
             <KV label="Phone" value={g.parent.phone || '--'} />
           </>

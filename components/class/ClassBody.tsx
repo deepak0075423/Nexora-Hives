@@ -23,6 +23,24 @@ export const classTitle = (section: any, pending: any) => {
   return section?.sectionName ? `${cls} — Section ${section.sectionName}` : cls;
 };
 
+/**
+ * One line per subject: every subject the class offers (`subjects`) with its
+ * teacher(s) from the section (`subjectTeachers`); a subject taught in the
+ * section but missing from the class's list still appears. Same rule as the
+ * web's classParts `subjectLines`.
+ */
+function subjectLines(subjectTeachers: any[], subjects: any[]) {
+  const lines = new Map<string, { subject: string; teachers: string[] }>();
+  for (const x of subjects) if (x?.name) lines.set(x.name, { subject: x.name, teachers: [] });
+  for (const x of subjectTeachers) {
+    if (!x?.subject) continue;
+    const line = lines.get(x.subject) || { subject: x.subject, teachers: [] };
+    if (x.teacher && !line.teachers.includes(x.teacher)) line.teachers.push(x.teacher);
+    lines.set(x.subject, line);
+  }
+  return [...lines.values()].sort((a, b) => a.subject.localeCompare(b.subject, 'en', { numeric: true }));
+}
+
 /** The body both this screen and the parent's share. */
 export function ClassBody({ view, who, quickLinks }: {
   view: any; who?: string; quickLinks?: { icon: any; label: string; to: string; tone: any }[];
@@ -31,8 +49,9 @@ export function ClassBody({ view, who, quickLinks }: {
   const section = view?.section;
   const pending = view?.pendingClass;
   const mates: any[]    = view?.classmates ?? [];
-  const subjectT: any[] = view?.subjectTeachers ?? [];
-  const subjects: any[] = view?.subjects ?? [];
+  // Every subject the class offers once, with who teaches it — the screen used
+  // to list the subject teachers and then the same subjects again as tags.
+  const lines = subjectLines(view?.subjectTeachers ?? [], view?.subjects ?? []);
   const anns: any[]     = view?.announcements ?? [];
   const monitors: any[] = view?.monitors ?? [];
   const self = who || 'You';
@@ -151,21 +170,11 @@ export function ClassBody({ view, who, quickLinks }: {
         ))}
       </Panel>
 
-      {subjectT.length > 0 && (
+      {lines.length > 0 && (
         <Panel icon="book" tone="green" title="Subject Teachers">
-          {subjectT.map((x: any, i: number) => (
-            <KV key={`${x.subject}-${i}`} label={x.subject} value={x.teacher || '—'} />
+          {lines.map((l) => (
+            <KV key={l.subject} label={l.subject} value={l.teachers.length ? l.teachers.join(', ') : 'Not assigned yet'} />
           ))}
-        </Panel>
-      )}
-
-      {subjects.length > 0 && (
-        <Panel icon="layers" tone="blue" title={`Subjects (${subjects.length})`}>
-          <View style={s.tags}>
-            {subjects.map((x: any) => (
-              <View key={x._id} style={s.tag}><Text style={s.tagText}>{x.name}</Text></View>
-            ))}
-          </View>
         </Panel>
       )}
 

@@ -88,7 +88,7 @@ export const toggleUser  = (id: string, force = false) => api.patch(`/admin/user
 export const deleteUser  = (id: string)    => api.delete(`/admin/users/${id}`);
 // Answered for the role being added: an address in use elsewhere may still be
 // addable here (a teacher from another school, a parent's second child).
-export const checkEmail  = (email: string, role?: string) => api.get('/admin/users/check-email', { params: { email, role } });
+export const checkEmail  = (email: string, role?: string, name?: string) => api.get('/admin/users/check-email', { params: { email, role, ...(name ? { name } : {}) } });
 
 // ── Admins ───────────────────────────────────────────────────────────────────
 export const getAdmins   = (params?: object) => api.get('/admin/admins', { params });

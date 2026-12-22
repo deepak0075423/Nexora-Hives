@@ -307,7 +307,6 @@ export default function NotificationsScreen() {
             onPress={() => setSheetOpen(true)}>
             <Ionicons name="options-outline" size={17}
               color={activeFilters > 0 ? '#fff' : Colors.text} />
-            {activeFilters > 0 && <Text style={s.filterCount}>{activeFilters}</Text>}
           </TouchableOpacity>
         )}
       </View>
@@ -501,7 +500,6 @@ const s = StyleSheet.create({
     backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border,
   },
   filterBtnOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  filterCount: { color: '#fff', fontSize: 11, fontWeight: '700' },
 
   center: { paddingVertical: 60, alignItems: 'center' },
   empty:  { alignItems: 'center', paddingVertical: 56, paddingHorizontal: Spacing.lg },

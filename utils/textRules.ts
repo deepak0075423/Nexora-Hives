@@ -51,6 +51,7 @@ const L = /[A-Z]/, D = /[0-9]/, X = /[A-Z0-9]/;
 
 interface Rule {
   keep?: RegExp; upper?: boolean; mask?: (RegExp | string)[]; pad?: boolean; max?: number; oneDot?: boolean;
+  fix?: (value: string) => string;
   ok?: RegExp; msg?: (label: string, value?: string) => string;
 }
 
@@ -85,7 +86,8 @@ export const KINDS: Record<TextKind, Rule> = {
   pincode: { mask: [/[1-9]/, D, D, D, D, D], ok: /^[1-9]\d{5}$/, msg: (l) => `${l} must be a 6-digit PIN code` },
   aadhaar: { keep: /[^0-9]/g, max: 12, ok: /^\d{12}$/, msg: (l) => `${l} must be 12 digits` },
   pan:     { upper: true, mask: [L, L, L, L, L, D, D, D, D, L], ok: /^[A-Z]{5}\d{4}[A-Z]$/, msg: (l) => `${l} must be 5 letters, 4 digits and a letter, like ABCDE1234F` },
-  ifsc:    { upper: true, mask: [L, L, L, L, /0/, X, X, X, X, X, X], ok: /^[A-Z]{4}0[A-Z0-9]{6}$/, msg: (l) => `${l} must be 11 characters, like HDFC0001234` },
+  // The fifth place takes any letter or digit (Dec 2026) — see the web copy.
+  ifsc:    { upper: true, mask: [L, L, L, L, X, X, X, X, X, X, X], fix: (v: string) => (v[4] === 'O' ? `${v.slice(0, 4)}0${v.slice(5)}` : v), ok: /^[A-Z]{4}0[A-Z0-9]{6}$/, msg: (l: string, v = '') => (/^[A-Z]{4}[A-Z0-9]{7}$/.test(v) && v[4] !== '0' ? `The fifth character of the ${l} is always zero (0), like HDFC0001234` : `${l} must be 11 characters, like HDFC0001234`) },
   gstin:   { upper: true, mask: [D, D, L, L, L, L, L, D, D, D, D, L, /[1-9A-Z]/, /Z/, X], ok: /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[A-Z0-9]$/, msg: (l) => `${l} must be 15 characters, like 22ABCDE1234F1Z5` },
   account: { keep: /[^0-9]/g, max: 18, ok: /^\d{9,18}$/, msg: (l) => `${l} must be 9 to 18 digits` },
   uan:     { keep: /[^0-9]/g, max: 12, ok: /^\d{12}$/, msg: (l) => `${l} must be 12 digits` },
@@ -133,6 +135,7 @@ export function cleanText(value: string | null | undefined, kind: TextKind = 'te
     if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '');
   }
   if (rule.mask) v = fitMask(v, rule.mask, rule.pad);
+  if (rule.fix) v = rule.fix(v);
   if (rule.max) v = v.slice(0, rule.max);
   return v.replace(MARKUP, '');
 }
