@@ -18,7 +18,7 @@ import {
   Card, Tiles, Tile, Change, StatusPill, Btn, Callout, Blank, Chips, Avatar,
   MonthGrid, MonthNav, Legend, DayPicker, SplitBar, Meter, Podium, Timeline,
   Field, Box, MarkPick, FilePick, Attachments, Sheet, appendFiles, requestSteps, requestPill,
-  addMonths, dateOf, fmtDay, longDay, monthLabel, todayKey, firstName, num, errText, MON,
+  addMonths, dateOf, fmtDay, fmtStamp, longDay, monthLabel, todayKey, firstName, num, errText, MON,
   type Picked,
 } from './parts';
 
@@ -43,21 +43,31 @@ export function Alerts({ data, who }: { data: any; who: 'student' | 'parent' }) 
   );
 }
 
+/** Students are marked present or absent (Dec 23 2026): a Late count shows only
+ *  for a month that still holds such an older mark; Half-Day the same, except
+ *  in a subject-wise school, where a day with some subjects missed is a half day. */
+const showsLate = (days: any) => (days?.late || 0) > 0;
+const showsHalf = (data: any, days: any) => data?.mode === 'subject' || (days?.halfDay || 0) > 0;
+
 export function OverviewTiles({ data }: { data: any }) {
   const sm = data?.summary || { marks: {}, days: {} };
   const pm = data?.previous?.marks || {};
   const d = sm.days || {};
   const marked = d.marked || 0;
   const change = sm.marks?.percentage != null && pm.percentage != null ? sm.marks.percentage - pm.percentage : null;
+  const late = showsLate(d);
+  const half = showsHalf(data, d);
+  // Two a row; an odd last tile takes the whole row.
+  const count = 3 + (late ? 1 : 0) + (half ? 1 : 0);
   return (
     <Tiles>
       <Tile icon="stats-chart" tone="indigo" value={sm.marks?.percentage == null ? '—' : `${sm.marks.percentage}%`} label="Attendance"
         note={change == null ? undefined : <Change value={change} />}
         caption={pm.percentage != null ? `${data.previous.label}: ${pm.percentage}%` : 'This month'} />
       <Tile icon="shield-checkmark" solid tone="green" value={d.present || 0} label="Present" note={share(d.present || 0, marked)} />
-      <Tile icon="person-remove-outline" tone="red" value={d.absent || 0} label="Absent" note={share(d.absent || 0, marked)} />
-      <Tile icon="speedometer-outline" tone="amber" value={d.late || 0} label="Late" note={share(d.late || 0, marked)} />
-      <Tile icon="contrast-outline" tone="indigo" value={d.halfDay || 0} label="Half-Day" note={share(d.halfDay || 0, marked)} wide />
+      <Tile icon="person-remove-outline" tone="red" value={d.absent || 0} label="Absent" note={share(d.absent || 0, marked)} wide={count === 3} />
+      {late ? <Tile icon="speedometer-outline" tone="amber" value={d.late || 0} label="Late" note={share(d.late || 0, marked)} wide={count === 5 && !half} /> : null}
+      {half ? <Tile icon="contrast-outline" tone="indigo" value={d.halfDay || 0} label="Half-Day" note={share(d.halfDay || 0, marked)} wide={count === 5} /> : null}
     </Tiles>
   );
 }
@@ -76,7 +86,10 @@ export function MonthCard({ data, day, onDay, onMonth, loading }: {
       <MonthNav label={monthLabel(month)} onPrev={() => onMonth(addMonths(month, -1))} onNext={() => onMonth(addMonths(month, 1))}
         nextDisabled={month >= thisMonth} onToday={() => onMonth(thisMonth)} todayDisabled={month === thisMonth} />
       <MonthGrid days={days} selected={day} onSelect={onDay} loading={loading} />
-      <Legend keys={['present', 'absent', 'late', 'half-day', 'holiday', 'unmarked']} />
+      <Legend keys={['present', 'absent',
+        ...((data?.days || []).some((d: any) => d.state === 'late') ? ['late'] : []),
+        ...(data?.mode === 'subject' || (data?.days || []).some((d: any) => d.state === 'half-day') ? ['half-day'] : []),
+        'holiday', 'unmarked']} />
     </Card>
   );
 }
@@ -118,6 +131,7 @@ export function DayCard({ data, dayKey, who, onRequest }: { data: any; dayKey: s
       ) : (
         <Text style={v.muted}>Nothing to show for this day yet.</Text>
       )}
+      <DayHistory steps={day.history} who={who} />
       {who === 'student' && marked ? (
         <View style={{ marginTop: 12 }}>
           <Btn label="Request Correction" icon="create-outline" kind="soft" disabled={!canAsk} onPress={() => onRequest?.(dayKey)} />
@@ -125,6 +139,39 @@ export function DayCard({ data, dayKey, who, onRequest }: { data: any; dayKey: s
         </View>
       ) : null}
     </Card>
+  );
+}
+
+/** How a mark got its value (models/AttendanceMarkLog `via`). */
+const VIA: Record<string, string> = { register: '', 'first-period': 'in the first period', office: 'by the school office', request: 'on a correction request' };
+
+/** A day's modification history, oldest first (Dec 23 2026): who marked it and
+ *  when, and every change since — a teacher's own change lands here, never
+ *  among the student's requests. */
+function DayHistory({ steps, who }: { steps?: any[]; who: 'student' | 'parent' }) {
+  if (!steps?.length) return null;
+  const word = (k?: string | null) => (LABEL[String(k)] || statusOf(k).label).toLowerCase();
+  return (
+    <View style={v.hist}>
+      <Text style={v.histTitle}><Ionicons name="time-outline" size={13} color="#334155" /> Attendance history</Text>
+      {steps.map((h: any, i: number) => {
+        const role = h.role === 'school_admin' ? 'School Office' : h.role === 'teacher' ? 'Teacher' : '';
+        const how = h.via === 'request' && who === 'student' ? 'on your request' : VIA[h.via] || '';
+        return (
+          <View key={`${h.at}-${i}`} style={v.histRow}>
+            <View style={[v.histDot, h.from && { backgroundColor: '#4F46E5' }]} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={v.histMain}>
+                {h.subject ? `${h.subject}: ` : ''}
+                {h.from ? `Changed from ${word(h.from)} to ` : 'Marked '}
+                <Text style={{ color: statusOf(h.to).fg, fontWeight: '700' }}>{word(h.to)}</Text>
+              </Text>
+              <Text style={v.muted}>{[h.by ? `by ${h.by}${role ? ` (${role})` : ''}` : '', how, h.at ? fmtStamp(h.at) : ''].filter(Boolean).join(' · ')}</Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -136,8 +183,8 @@ export function ThisMonthCard({ data }: { data: any }) {
       <SplitBar parts={[
         { key: 'present', label: 'Present', n: d.present || 0 },
         { key: 'absent', label: 'Absent', n: d.absent || 0 },
-        { key: 'late', label: 'Late', n: d.late || 0 },
-        { key: 'half-day', label: 'Half-Day', n: d.halfDay || 0 },
+        ...(showsLate(d) ? [{ key: 'late', label: 'Late', n: d.late || 0 }] : []),
+        ...(showsHalf(data, d) ? [{ key: 'half-day', label: 'Half-Day', n: d.halfDay || 0 }] : []),
         { key: 'unmarked', label: 'Not Marked', n: data?.summary?.notMarked || 0 },
       ]} />
     </Card>
@@ -152,7 +199,7 @@ export function StandingCard({ data }: { data: any }) {
     ['trophy-outline', 'Rank in class', y?.rank ? `${y.rank} of ${y.of}` : '—'],
     ['people-outline', 'Class average', y?.classAverage == null ? '—' : `${y.classAverage}%`],
     ['calendar-outline', 'Days marked', String(y?.days?.marked ?? 0)],
-    ['contrast-outline', 'Half days', String(y?.days?.halfDay ?? 0)],
+    showsHalf(data, y?.days) ? ['contrast-outline', 'Half days', String(y?.days?.halfDay ?? 0)] : ['person-remove-outline', 'Days absent', String(y?.days?.absent ?? 0)],
   ];
   return (
     <Card title="This Year" icon="ribbon-outline" right={y?.label ? <Text style={v.chip}>{y.label}</Text> : null}>
@@ -252,6 +299,8 @@ export function RankingBody({ data, me, unit }: { data: any; me?: string; unit: 
   const totals = marked.reduce((a: any, r: any) => ({ p: a.p + r.present, t: a.t + r.total }), { p: 0, t: 0 });
   const average = totals.t ? Math.round((totals.p / totals.t) * 100) : null;
   const above = mine?.total && average != null ? mine.percentage >= average : null;
+  // My Half Days only where a half day can happen (subject-wise) or the year holds older ones.
+  const halves = data?.mode === 'subject' || rows.some((r: any) => r.halfDay > 0);
   return (
     <View>
       <Tiles>
@@ -261,8 +310,8 @@ export function RankingBody({ data, me, unit }: { data: any; me?: string; unit: 
           captionTone={mine?.total ? (mine.percentage >= 75 ? 'green' : 'red') : undefined} />
         <Tile icon="people-outline" tone="green" value={average == null ? '—' : `${average}%`} label="Class Average"
           caption={above == null ? 'This academic year' : above ? 'You are above it' : 'You are below it'}
-          captionTone={above == null ? undefined : above ? 'green' : 'red'} />
-        <Tile icon="contrast-outline" tone="red" value={mine?.halfDay ?? 0} label="My Half Days" caption="Each counts ½" />
+          captionTone={above == null ? undefined : above ? 'green' : 'red'} wide={!halves} />
+        {halves ? <Tile icon="contrast-outline" tone="red" value={mine?.halfDay ?? 0} label="My Half Days" caption="Each counts ½" /> : null}
       </Tiles>
       <Card title="Top 3 Students" sub="This academic year" icon="trophy" iconTone="gold">
         {marked.length ? <Podium top={marked.slice(0, 3)} unit={unit} /> : <Blank icon="trophy-outline" title="Nothing marked yet" body="The podium fills as registers are taken." />}
@@ -461,10 +510,11 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
   const [files, setFiles] = useState<Picked[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setDay(date); setMark(''); setReason(''); setFiles([]); setProblem('');
+    setDay(date); setMark(''); setReason(''); setFiles([]); setProblem(''); setTried(false);
   }, [visible, date]);
 
   useEffect(() => {
@@ -491,6 +541,8 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
     if (!chosen) return setProblem(registers.length ? 'Choose which register to correct' : 'No attendance was taken on that day');
     if (!mark) return setProblem('Choose what the mark should be');
     if (!reason.trim()) return setProblem('Say why the mark is wrong');
+    // A supporting document is required (Dec 23 2026); the server refuses without one.
+    if (!files.length) { setTried(true); return setProblem('Attach a supporting document — a medical certificate or a note from home'); }
     const body = new FormData();
     body.append('date', day);
     body.append('attendance', register);
@@ -507,7 +559,7 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
     <Sheet visible={visible} icon="create-outline" title="Request Correction" subtitle="Your class teacher reviews it" onClose={onClose} busy={busy}
       footer={<>
         <Btn label="Cancel" flex onPress={onClose} disabled={busy} />
-        <Btn label="Send Request" kind="primary" flex busy={busy} disabled={!chosen} onPress={go} />
+        <Btn label="Send Request" kind="primary" flex busy={busy} disabled={!chosen || !files.length} onPress={go} />
       </>}>
       {problem ? <Callout tone="red" body={problem} /> : null}
       <Field label="Day" required hint={day ? `${longDay(day)} · within the last month` : 'Within the last month'}>
@@ -539,7 +591,10 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
       <Field label="Reason" required>
         <Box value={reason} onChange={setReason} multiline placeholder="e.g. I was in school for the whole day — marked absent by mistake" label="Reason" />
       </Field>
-      <FilePick files={files} onFiles={setFiles} onError={setProblem} />
+      <Field label="Supporting document" required hint={files.length ? undefined : 'Required — Send Request turns on once a document is attached'}>
+        <FilePick files={files} onFiles={(f) => { setFiles(f); if (f.length) setProblem(''); }} onError={setProblem}
+          label="Attach a supporting document" invalid={tried && !files.length} />
+      </Field>
     </Sheet>
   );
 }
@@ -553,6 +608,11 @@ const v = StyleSheet.create({
   chip: { fontSize: 12, fontWeight: '700', color: BRAND, backgroundColor: '#EEF0FF', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 7, overflow: 'hidden' },
   rowLine: { borderTopWidth: 1, borderTopColor: '#F1F3F7' },
   regRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
+  hist: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F3F7', gap: 8 },
+  histTitle: { fontSize: 12.5, fontWeight: '700', color: '#334155' },
+  histRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  histDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#C7D2FE', marginTop: 6 },
+  histMain: { fontSize: 13, fontWeight: '600', color: TEXT },
   regName: { fontSize: 13.5, fontWeight: '600', color: TEXT },
   bigPct: { fontSize: 20, fontWeight: '800', color: TEXT },
   yearPct: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6 },

@@ -41,6 +41,20 @@ const HMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const minutesOf = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const pad5 = (t: string) => (t && t.length === 4 ? `0${t}` : t);
 
+/**
+ * A punch in words (Dec 23 2026, as on the web): a past absent or present day
+ * with no clock-in says "No Clock-In" / "No Clock-Out" rather than a dash, and
+ * an absent day with no punches worked "0h 00m".
+ */
+const punchText = (d: any, which: 'checkIn' | 'checkOut') => {
+  if (d?.[which]) return fmtClock(d[which]);
+  if (d && d.key < todayKey() && ['absent', 'present'].includes(d.status)) return which === 'checkIn' ? 'No Clock-In' : 'No Clock-Out';
+  return '—';
+};
+const hoursText = (d: any) => workedFor(d?.checkIn, d?.checkOut)
+  || (d?.status === 'absent' && !d?.checkIn && !d?.checkOut ? '0h 00m' : '—');
+const missing = (d: any, which: 'checkIn' | 'checkOut') => !d?.[which] && punchText(d, which) !== '—';
+
 export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
   refreshKey: number; onBlocked: (e: any) => boolean; scrollRef: React.RefObject<ScrollView | null>;
   flash: { good: (t: string) => void; bad: (t: string) => void };
@@ -155,9 +169,9 @@ export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
 
       {day ? (
         <Card title={longDay(day.key)} right={day.status && day.status !== 'weekend' ? <StatusPill status={day.status} label={day.status === 'pending' ? 'Not clocked in' : day.label && day.status !== 'holiday' ? `${statusLabel(day.status)} · ${day.label}` : undefined} /> : day.status === 'weekend' ? <StatusPill status="weekend" label="Weekly off" /> : null}>
-          {[['Clock In', day.checkIn ? fmtClock(day.checkIn) : '—'], ['Clock Out', day.checkOut ? fmtClock(day.checkOut) : '—'],
-            ['Total Hours', workedFor(day.checkIn, day.checkOut) || '—'], ['Location', day.checkIn ? schoolName : '—']].map(([k, v], i) => (
-            <View key={k} style={[x.fact, i > 0 && x.line]}><Text style={x.factKey}>{k}</Text><Text style={x.factVal}>{v}</Text></View>
+          {([['Clock In', punchText(day, 'checkIn'), missing(day, 'checkIn')], ['Clock Out', punchText(day, 'checkOut'), missing(day, 'checkOut')],
+            ['Total Hours', hoursText(day), false], ['Location', day.checkIn ? schoolName : '—', false]] as [string, string, boolean][]).map(([k, v, miss], i) => (
+            <View key={k} style={[x.fact, i > 0 && x.line]}><Text style={x.factKey}>{k}</Text><Text style={[x.factVal, miss && x.missing]}>{v}</Text></View>
           ))}
           {day.source === 'regularized' ? <Text style={[x.muted, { marginTop: 8 }]}>Recorded by a regularization{day.remarks ? ` — ${day.remarks}` : ''}.</Text> : null}
           {day.status === 'holiday' && day.label ? <Text style={[x.muted, { marginTop: 8 }]}>{day.label}</Text> : null}
@@ -209,8 +223,10 @@ export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
           <View key={d.key} style={[x.hist, i > 0 && x.line]}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={x.reqTitle}>{fmtDay(d.key)}</Text>
-              <Text style={x.muted} numberOfLines={1}>
-                {d.checkIn ? `${fmtClock(d.checkIn)} – ${d.checkOut ? fmtClock(d.checkOut) : '…'}${workedFor(d.checkIn, d.checkOut) ? ` · ${workedFor(d.checkIn, d.checkOut)}` : ''}` : d.label || d.remarks || '—'}
+              <Text style={[x.muted, !d.checkIn && missing(d, 'checkIn') && x.missing]} numberOfLines={1}>
+                {d.checkIn ? `${fmtClock(d.checkIn)} – ${d.checkOut ? fmtClock(d.checkOut) : '…'}${workedFor(d.checkIn, d.checkOut) ? ` · ${workedFor(d.checkIn, d.checkOut)}` : ''}`
+                  : missing(d, 'checkIn') ? `No Clock-In · No Clock-Out · ${hoursText(d) === '—' ? '' : hoursText(d)}`.replace(/ · $/, '')
+                    : d.label || d.remarks || '—'}
               </Text>
             </View>
             <StatusPill status={d.status} label={d.status === 'pending' ? 'Not in yet' : undefined} small />
@@ -307,6 +323,7 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
 }
 
 const x = StyleSheet.create({
+  missing: { color: '#DC2626', fontWeight: '500' },
   body: { fontSize: 13.5, color: '#334155', lineHeight: 19 },
   muted: { fontSize: 12, color: MUTE },
   big: { fontSize: 20, fontWeight: '800', color: TEXT },

@@ -6,16 +6,22 @@
  * bands, and every student ranked. Percentages count marks — Late as attended,
  * a Half-Day as half — so a subject-wise school ranks by registers attended.
  *
+ * Dec 23 2026 (as on the web): students are marked present or absent, so
+ * there is no Late Today figure; a row shows L / ½ only for older marks. The
+ * per-student trend arrow is gone — the class's trend is one line, its own
+ * card. The list keeps its height while a search narrows it.
+ *
  * An attendance alert links here naming the section and flagging the student.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { Ionicons } from '@expo/vector-icons';
 import * as teacherApi from '@/api/teacher.api';
 import { FocusRow } from '@/components/FocusHighlight';
 import {
-  MUTE, TEXT, LINE, Card, Tiles, Tile, Chips, Change, Callout, Blank, Loading, Avatar, Podium, Bands, num, errText,
+  MUTE, TEXT, LINE, Card, Tiles, Tile, Chips, Change, Callout, Blank, Loading, Avatar, Podium, Bands, TrendLine, num, errText,
+  useHeldHeight,
 } from '../parts';
 import { Pct } from '../StudentView';
 
@@ -40,6 +46,7 @@ export default function RankingTab({ initialSection = '', refreshKey, onBlocked,
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('rank');
+  const held = useHeldHeight(!!query.trim());
 
   useEffect(() => {
     let live = true;
@@ -93,12 +100,15 @@ export default function RankingTab({ initialSection = '', refreshKey, onBlocked,
               caption={t?.marked ? `${pct(t.present, t.students)} attendance` : 'Not marked yet'} captionTone={t?.marked ? 'green' : undefined} />
             <Tile icon="person-remove-outline" tone="red" value={t?.absent ?? 0} label="Absent Today"
               caption={t?.marked ? pct(t.absent, t.students) : '—'} captionTone={t?.marked ? 'red' : undefined} />
-            <Tile icon="speedometer-outline" tone="amber" value={t?.late ?? 0} label="Late Today"
-              caption={t?.marked ? `${pct(t.late, t.students)}${t.halfDay ? ` · ${t.halfDay} half day` : ''}` : '—'} captionTone={t?.marked ? 'amber' : undefined} />
-            <Tile wide icon="stats-chart" tone="indigo" value={data.average?.value == null ? '—' : `${data.average.value}%`} label="Class Average"
+            <Tile icon="stats-chart" tone="indigo" value={data.average?.value == null ? '—' : `${data.average.value}%`} label="Class Average"
               note={data.period?.previous && data.average?.change != null ? <Change value={data.average.change} /> : undefined}
               caption={data.period?.previous ? `vs ${period === 'last-month' ? 'the month before' : 'last month'}` : periodLabel} />
           </Tiles>
+
+          <Card title="Attendance Trend" sub={`${data.seriesBucket === 'week' ? 'Weekly' : 'Daily'} attendance · ${periodLabel}`} icon="trending-up-outline">
+            <TrendLine series={data.series || []} average={data.average?.value ?? null}
+              from={data.period?.from} to={data.period?.to} bucket={data.seriesBucket || 'day'} />
+          </Card>
 
           <Card title="Top 3 Students" sub={`By attendance percentage · ${periodLabel}`} icon="trophy" iconTone="gold">
             {data.top?.length ? <Podium top={data.top} unit={unit} />
@@ -113,11 +123,17 @@ export default function RankingTab({ initialSection = '', refreshKey, onBlocked,
             <View style={{ paddingHorizontal: 14, gap: 8, marginBottom: 6 }}>
               <View style={r.search}>
                 <Ionicons name="search" size={16} color={MUTE} />
-                <TextInput value={query} onChangeText={setQuery} placeholder="Search by name or roll number" placeholderTextColor="#94A3B8"
+                <TextInput value={query} onChangeText={(v) => { held.hold(); setQuery(v); }} placeholder="Search by name or roll number" placeholderTextColor="#94A3B8"
                   style={r.searchInput} accessibilityLabel="Search students" />
+                {query ? (
+                  <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear the search">
+                    <Ionicons name="close-circle" size={17} color={MUTE} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
               <Chips label="Sort" value={sort} onChange={setSort} options={SORTS} />
             </View>
+            <View onLayout={held.onLayout} style={held.style}>
             {rows.length === 0 ? <Blank icon="people-outline" title={query ? 'No student matches' : 'No students in this section'} /> : rows.map((row: any, i: number) => (
               <FocusRow key={row.student._id} id={row.student._id} scrollRef={scrollRef}>
                 <View style={[r.row, i > 0 && r.rowLine]}>
@@ -126,17 +142,15 @@ export default function RankingTab({ initialSection = '', refreshKey, onBlocked,
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={r.name} numberOfLines={1}>{row.student.name}</Text>
                     <Text style={r.muted} numberOfLines={1}>
-                      Roll {row.student.rollNumber || '—'} · P {row.present} · A {row.absent} · L {row.late} · ½ {row.halfDay}
+                      Roll {row.student.rollNumber || '—'} · P {row.present} · A {row.absent}{row.late ? ` · L ${row.late}` : ''}{row.halfDay ? ` · ½ ${row.halfDay}` : ''}
                     </Text>
                     {row.total ? <Text style={r.muted}>{num(row.attended)} of {row.total} {unit} attended</Text> : null}
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 3 }}>
-                    <Pct value={row.percentage} />
-                    {data.period?.previous ? <Change value={row.trend} /> : null}
-                  </View>
+                  <Pct value={row.percentage} />
                 </View>
               </FocusRow>
             ))}
+            </View>
           </Card>
         </>
       )}

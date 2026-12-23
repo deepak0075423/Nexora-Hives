@@ -34,7 +34,7 @@ function subjectLines(subjectTeachers: any[], subjects: any[]) {
   for (const x of subjects) if (x?.name) lines.set(x.name, { subject: x.name, teachers: [] });
   for (const x of subjectTeachers) {
     if (!x?.subject) continue;
-    const line = lines.get(x.subject) || { subject: x.subject, teachers: [] };
+    const line = lines.get(x.subject) || { subject: x.subject, teachers: [] as any[] };
     if (x.teacher && !line.teachers.includes(x.teacher)) line.teachers.push(x.teacher);
     lines.set(x.subject, line);
   }

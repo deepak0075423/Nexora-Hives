@@ -4,21 +4,25 @@
  * Requests on registers this teacher holds (class/vice class teacher: the
  * section; subject teacher: their subjects' registers). Open one to read it —
  * reason, proof, history — then approve, reject, or ask the student for more.
- * A teacher can also correct a mark themselves, with the reason on record.
+ *
+ * Dec 23 2026 (as on the web): the newest request is open by default and a
+ * tap on any other opens that one instead — its details in place, with the
+ * decisions; there is no "New Correction" — a teacher changes a mark on the
+ * register itself (Mark Students), and only students' requests are listed.
  *
  * Notifications open ?tab=corrections&focus=<request>; the server answers with
  * the page holding it.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { Ionicons } from '@expo/vector-icons';
 import * as teacherApi from '@/api/teacher.api';
 import { FocusRow, useFocusId } from '@/components/FocusHighlight';
 import {
-  BRAND, MUTE, TEXT, LINE, MARKS, statusOf, Card, Tiles, Tile, Chips, Btn, Callout, Blank, Loading, Avatar, StatusPill,
-  MonthNav, Timeline, Attachments, Field, Box, MarkPick, DayPicker, Sheet, requestSteps, requestPill,
-  addMonths, fmtDay, longDay, monthLabel, todayKey, errText, plural,
+  BRAND, MUTE, TEXT, LINE, statusOf, Card, Tiles, Tile, Chips, Btn, Callout, Blank, Loading, Avatar, StatusPill,
+  MonthNav, Timeline, Attachments, Field, Box, Sheet, requestSteps, requestPill,
+  addMonths, fmtDay, fmtStamp, longDay, monthLabel, todayKey, errText, plural,
 } from '../parts';
 import { DateTile } from '../StudentView';
 
@@ -43,7 +47,9 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState<any>(null);
-  const [creating, setCreating] = useState(false);
+  const [startKind, setStartKind] = useState<keyof typeof DECISION | null>(null);
+  // The request shown open in the list: the one tapped, else the newest.
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => { const t = setTimeout(() => setSearch(query.trim()), 300); return () => clearTimeout(t); }, [query]);
   useEffect(() => { setPage(1); }, [status, section, month, allMonths, search, version, refreshKey]);
@@ -72,6 +78,8 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
   const sections: any[] = meta?.sections || [];
   const share = (n: number) => (counts.all ? `${Math.round((n / counts.all) * 100)}%` : '0%');
   const refresh = (row?: any) => { setVersion((v) => v + 1); if (row?._id) setOpen((o: any) => (o?._id === row._id ? row : o)); };
+  const selected = rows.find((r) => r._id === picked) || rows[0] || null;
+  const decide = (r: any, k: keyof typeof DECISION | null) => { setStartKind(k); setOpen(r); };
 
   if (loading && !meta) return <Loading />;
 
@@ -83,10 +91,6 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
         <Tile icon="time-outline" tone="amber" value={counts.pending} label="Pending" note={share(counts.pending)} />
         <Tile icon="close-circle-outline" tone="red" value={counts.rejected} label="Rejected" note={share(counts.rejected)} />
       </Tiles>
-
-      <View style={{ marginBottom: 12 }}>
-        <Btn label="New Correction" icon="add" kind="primary" disabled={!sections.length} onPress={() => setCreating(true)} />
-      </View>
 
       <Card>
         <View style={{ gap: 10 }}>
@@ -113,6 +117,11 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
             <Ionicons name="search" size={16} color={MUTE} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search student, roll number or reason" placeholderTextColor="#94A3B8"
               style={c.searchInput} accessibilityLabel="Search requests" />
+            {query ? (
+              <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear the search">
+                <Ionicons name="close-circle" size={17} color={MUTE} />
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
       </Card>
@@ -123,10 +132,12 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
         loading ? <Loading /> : <Card><Blank icon="checkmark-done-outline" title="No correction requests" body={search || status ? 'Nothing matches these filters.' : 'Nothing has been asked for in this period.'} /></Card>
       ) : (
         <>
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const on = selected?._id === r._id;
+            return (
             <FocusRow key={r._id} id={r._id} scrollRef={scrollRef}>
-              <TouchableOpacity style={[c.row, r.awaitingReply && c.rowWaiting]} onPress={() => setOpen(r)} activeOpacity={0.8}
-                accessibilityLabel={`Request from ${r.student.name}`}>
+              <TouchableOpacity style={[c.row, r.awaitingReply && c.rowWaiting, on && c.rowOn]} onPress={() => setPicked(r._id)} activeOpacity={0.8}
+                accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`Request from ${r.student.name}`}>
                 <View style={c.rowHead}>
                   <Avatar name={r.student.name} size={36} />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -141,11 +152,28 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
                   <Ionicons name="arrow-forward" size={12} color="#94A3B8" />
                   <StatusPill status={r.requestedStatus} small />
                 </View>
-                <Text style={c.reason} numberOfLines={2}>{r.reason}</Text>
-                {r.attachments?.length ? <Text style={c.muted}><Ionicons name="attach" size={12} /> {plural(r.attachments.length, 'file')}</Text> : null}
+                <Text style={c.reason} numberOfLines={on ? undefined : 2}>{r.reason}</Text>
+                {on ? (
+                  <View style={c.open}>
+                    <View style={[c.fact, c.line]}><Text style={c.factKey}>Submitted</Text><Text style={c.factVal}>{fmtStamp(r.createdAt)}</Text></View>
+                    <View style={[c.fact, c.line]}><Text style={c.factKey}>Register</Text><Text style={c.factVal}>{r.subject ? r.subject.name : 'Day register'}</Text></View>
+                    {r.attachments?.length ? <View style={c.line}><Text style={[c.factKey, { marginTop: 8 }]}>Attachments</Text><Attachments files={r.attachments} /></View> : null}
+                    {r.status === 'pending' ? (
+                      <View style={{ gap: 8, marginTop: 4 }}>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <Btn small flex label="Approve" icon="checkmark-circle-outline" kind="approve" onPress={() => decide(r, 'approve')} />
+                          <Btn small flex label="Reject" icon="close-circle-outline" kind="reject" onPress={() => decide(r, 'reject')} />
+                        </View>
+                        <Btn small label="Request More Info" icon="chatbubble-ellipses-outline" kind="soft" onPress={() => decide(r, 'info')} />
+                      </View>
+                    ) : null}
+                    <View style={{ marginTop: 6 }}><Btn small label="Activity & history" icon="time-outline" onPress={() => decide(r, null)} /></View>
+                  </View>
+                ) : r.attachments?.length ? <Text style={c.muted}><Ionicons name="attach" size={12} /> {plural(r.attachments.length, 'file')}</Text> : null}
               </TouchableOpacity>
             </FocusRow>
-          ))}
+            );
+          })}
           {meta?.pages > page ? (
             <Btn label={loading ? 'Loading…' : `Show more (${Math.max(0, meta.total - rows.length)} left)`} disabled={loading}
               onPress={() => setPage((meta?.page || page) + 1)} />
@@ -153,10 +181,8 @@ export default function CorrectionsTab({ refreshKey, onBlocked, flash, scrollRef
         </>
       )}
 
-      <DetailSheet row={open} onClose={() => setOpen(null)} flash={flash}
+      <DetailSheet row={open} startKind={startKind} onClose={() => setOpen(null)} flash={flash}
         onDone={(row, msg) => { flash.good(msg); setOpen(null); refresh(row); }} />
-      <NewCorrectionSheet visible={creating} sections={sections} mode={meta?.mode || 'day'} onClose={() => setCreating(false)}
-        onDone={() => { setCreating(false); flash.good('Mark corrected — the family is told'); refresh(); }} />
     </View>
   );
 }
@@ -169,14 +195,14 @@ const DECISION = {
   info:    { verb: 'Send to student', label: 'What do you need from the student?', required: true, done: 'Question sent to the student' },
 } as const;
 
-function DetailSheet({ row, onClose, onDone, flash }: {
-  row: any; onClose: () => void; onDone: (row: any, msg: string) => void; flash: { bad: (t: string) => void };
+function DetailSheet({ row, startKind = null, onClose, onDone, flash }: {
+  row: any; startKind?: keyof typeof DECISION | null; onClose: () => void; onDone: (row: any, msg: string) => void; flash: { bad: (t: string) => void };
 }) {
   const [kind, setKind] = useState<keyof typeof DECISION | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  useEffect(() => { setKind(null); setText(''); setProblem(''); }, [row?._id]);
+  useEffect(() => { setKind(row?.status === 'pending' ? startKind : null); setText(''); setProblem(''); }, [row?._id, startKind]);
   if (!row) return null;
   const pending = row.status === 'pending';
 
@@ -247,122 +273,15 @@ function DetailSheet({ row, onClose, onDone, flash }: {
   );
 }
 
-// ── A teacher's own correction ───────────────────────────────────────────────
-
-function NewCorrectionSheet({ visible, sections, mode, onClose, onDone }: {
-  visible: boolean; sections: any[]; mode: string; onClose: () => void; onDone: () => void;
-}) {
-  const [section, setSection] = useState('');
-  const [subject, setSubject] = useState('');
-  const [date, setDate] = useState(todayKey());
-  const [student, setStudent] = useState('');
-  const [mark, setMark] = useState('present');
-  const [reason, setReason] = useState('');
-  const [find, setFind] = useState('');
-  const [reg, setReg] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-
-  useEffect(() => {
-    if (!visible) return;
-    // The teacher's own section first; the list itself is in class order.
-    const own = sections.find((s: any) => s.role === 'classTeacher') || sections.find((s: any) => s.role === 'vice') || sections[0];
-    setSection(own?._id ? String(own._id) : ''); setSubject(''); setDate(todayKey());
-    setStudent(''); setMark('present'); setReason(''); setFind(''); setProblem('');
-  }, [visible]);
-
-  useEffect(() => {
-    if (!visible || !section) return undefined;
-    let live = true;
-    setLoading(true);
-    teacherApi.getAttendance({ section, subject: subject || undefined, date }).then((res: any) => {
-      if (!live) return;
-      const d = res?.data ?? res;
-      setReg(d);
-      if (d?.subject?._id && String(d.subject._id) !== subject) setSubject(String(d.subject._id));
-    }).catch(() => live && setReg(null)).finally(() => live && setLoading(false));
-    return () => { live = false; };
-  }, [visible, section, subject, date]);
-
-  const students: any[] = reg?.students || [];
-  const markOf = (id: string) => reg?.records?.find((r: any) => String(r.student) === String(id))?.status || null;
-  const was = student ? markOf(student) : null;
-  const shown = useMemo(() => {
-    const q = find.trim().toLowerCase();
-    return students.filter((s) => !q || s.name.toLowerCase().includes(q) || String(s.rollNumber).toLowerCase().includes(q));
-  }, [students, find]);
-
-  const go = async () => {
-    setProblem('');
-    if (!student) return setProblem('Choose a student');
-    if (mark === was) return setProblem('Choose a different mark');
-    if (!reason.trim()) return setProblem('Give a reason for the correction');
-    setBusy(true);
-    try {
-      await teacherApi.createStudentCorrection({ studentId: student, date, section, subject: subject || undefined, status: mark, reason: reason.trim() });
-      onDone();
-    } catch (e) { setProblem(errText(e)); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <Sheet visible={visible} icon="create-outline" title="New Correction" subtitle="Change one student’s mark, with the reason on record"
-      onClose={onClose} busy={busy}
-      footer={<><Btn flex label="Cancel" onPress={onClose} disabled={busy} /><Btn flex kind="primary" label="Correct mark" busy={busy} disabled={!student || mark === was} onPress={go} /></>}>
-      {problem ? <Callout tone="red" body={problem} /> : null}
-      {sections.length > 1 ? (
-        <Field label="Class" required>
-          <Chips label="Class" value={section} onChange={(id) => { setSection(id); setSubject(''); setStudent(''); }}
-            options={sections.map((x) => ({ value: String(x._id), label: x.label }))} />
-        </Field>
-      ) : null}
-      <Field label="Date" required hint={longDay(date)}>
-        <DayPicker value={date} onChange={(k) => { setDate(k); setStudent(''); }} max={todayKey()} />
-      </Field>
-      {mode === 'subject' && (reg?.subjects || []).length ? (
-        <Field label="Subject register" required>
-          <Chips label="Subject" value={subject} onChange={(id) => { setSubject(id); setStudent(''); }}
-            options={reg.subjects.map((x: any) => ({ value: String(x._id), label: x.name }))} />
-        </Field>
-      ) : null}
-      <Field label="Student" required hint={student ? `Currently ${label(was).toLowerCase()}` : undefined}>
-        <View style={c.search}>
-          <Ionicons name="search" size={16} color={MUTE} />
-          <TextInput value={find} onChangeText={setFind} placeholder="Find a student" placeholderTextColor="#94A3B8" style={c.searchInput} accessibilityLabel="Find a student" />
-        </View>
-        <View style={c.pickList}>
-          {loading ? <ActivityIndicator color={BRAND} style={{ margin: 16 }} /> : shown.length === 0 ? (
-            <Text style={[c.muted, { padding: 12 }]}>{students.length ? 'No student matches' : 'No students in this class'}</Text>
-          ) : shown.map((s, i) => {
-            const on = String(s._id) === student;
-            return (
-              <TouchableOpacity key={s._id} style={[c.pick, i > 0 && c.line, on && c.pickOn]} onPress={() => setStudent(String(s._id))}
-                accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={s.name}>
-                <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={18} color={on ? BRAND : '#94A3B8'} />
-                <Text style={c.pickName} numberOfLines={1}>{s.rollNumber ? `${s.rollNumber}. ` : ''}{s.name}</Text>
-                <StatusPill status={markOf(s._id) || 'unmarked'} small />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </Field>
-      <Field label="Correct mark" required>
-        <MarkPick value={mark} onChange={setMark} options={[...MARKS]} />
-      </Field>
-      <Field label="Reason" required>
-        <Box value={reason} onChange={setReason} multiline placeholder="e.g. Was on a school trip, marked absent by mistake" label="Reason" />
-      </Field>
-    </Sheet>
-  );
-}
-
 const c = StyleSheet.create({
   muted: { fontSize: 12, color: MUTE },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 11, borderRadius: 9, borderWidth: 1, borderColor: LINE, backgroundColor: '#fff' },
   searchInput: { flex: 1, fontSize: 13.5, color: TEXT },
   row: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: LINE, padding: 12, marginBottom: 10, gap: 8 },
   rowWaiting: { borderColor: '#F8D77A' },
+  rowOn: { borderColor: BRAND, borderWidth: 1.5 },
+  open: { gap: 2 },
+  factVal: { fontSize: 13, color: TEXT, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { fontSize: 14, fontWeight: '700', color: TEXT },
   change: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
@@ -373,8 +292,4 @@ const c = StyleSheet.create({
   factKey: { fontSize: 12.5, color: MUTE, fontWeight: '600' },
   line: { borderTopWidth: 1, borderTopColor: '#F1F3F7' },
   reasonFull: { fontSize: 13.5, color: TEXT, lineHeight: 19, marginTop: 3 },
-  pickList: { marginTop: 8, borderWidth: 1, borderColor: LINE, borderRadius: 10, backgroundColor: '#fff', overflow: 'hidden' },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
-  pickOn: { backgroundColor: '#F5F6FF' },
-  pickName: { flex: 1, fontSize: 13.5, color: TEXT },
 });

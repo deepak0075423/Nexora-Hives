@@ -53,8 +53,29 @@ export const STATUS: Record<string, StatusStyle> = {
 };
 export const statusOf = (k?: string | null) => STATUS[String(k || 'unmarked')] || STATUS.unmarked;
 
-/** The marks a teacher gives a student, in the order the register shows them. */
-export const MARKS = ['present', 'absent', 'late', 'half-day'] as const;
+/** The marks a teacher gives a student, in the order the register shows them.
+ *  Present or Absent only since Dec 23 2026 (the server refuses Late and
+ *  Half-Day); older late / half-day marks still show through STATUS. */
+export const MARKS = ['present', 'absent'] as const;
+
+/**
+ * Keep a list's height while a search narrows it (Dec 23 2026): the content
+ * under the search box shrinking made the screen jump as each letter went in.
+ * Call `hold()` before changing the search; the height is let go once the
+ * search is empty again. Spread `onLayout` and `style` on the list's View.
+ */
+export function useHeldHeight(holding: boolean) {
+  const last = useRef(0);
+  const [minHeight, setMinHeight] = useState<number | undefined>(undefined);
+  useEffect(() => { if (!holding) setMinHeight(undefined); }, [holding]);
+  return {
+    onLayout: (e: { nativeEvent: { layout: { height: number } } }) => {
+      if (minHeight === undefined) last.current = e.nativeEvent.layout.height;
+    },
+    hold: () => { if (minHeight === undefined && last.current) setMinHeight(last.current); },
+    style: minHeight ? { minHeight } : undefined,
+  };
+}
 
 export type Tone = 'indigo' | 'green' | 'amber' | 'red' | 'blue' | 'slate' | 'gold';
 export const TONES: Record<Tone, { tile: string; line: string; icon: string; fg: string }> = {
@@ -542,6 +563,93 @@ export function Podium({ top, unit }: { top: any[]; unit: string }) {
 // colour is never the only way to tell them apart.
 const BAND: Record<string, string> = { 95: '#22C55E', 90: '#3B82F6', 80: '#FBBF24', 0: '#EF4444' };
 
+/**
+ * The class's attendance over the period as a line (Dec 23 2026 — the ranking
+ * lost its per-student Trend column; the trend is one line here). Drawn with
+ * Views — the app carries no SVG library: a point per day (or week) with
+ * registers, placed in time across the period, joined by 2px segments; the
+ * period's average as a dashed reference line named at its right. The y-axis
+ * starts near the lowest point (never below 0) so a 85–95% month is not a flat
+ * line pinned to the top. Tapping a point reads it out underneath.
+ */
+export function TrendLine({ series = [], average, from, to, bucket = 'day' }: {
+  series: { key: string; percentage: number | null; total: number; present?: number; absent?: number }[];
+  average?: number | null; from?: string; to?: string; bucket?: string;
+}) {
+  const [w, setW] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const pts = series.filter((p) => p.total > 0 && p.percentage != null) as { key: string; percentage: number; total: number; present?: number; absent?: number }[];
+  if (!pts.length) {
+    return <Text style={{ fontSize: 12.5, color: MUTE, paddingVertical: 18, textAlign: 'center' }}>No registers taken this period</Text>;
+  }
+  const H = 168, L = 34, R = average != null ? 44 : 12, T = 12, B = 22;
+  const plotW = Math.max(10, w - L - R), plotH = H - T - B;
+  const lowest = Math.min(...pts.map((p) => p.percentage), average ?? 100);
+  const lo = lowest >= 60 ? Math.max(0, Math.floor((lowest - 5) / 10) * 10) : 0;
+  const step = 100 - lo > 50 ? 25 : 10;
+  const ticks: number[] = []; for (let v = lo; v <= 100; v += step) ticks.push(v);
+  const t0 = dateOf(from || pts[0].key).getTime();
+  const t1 = Math.max(t0 + 1, dateOf(to || pts[pts.length - 1].key).getTime());
+  const xOf = (key: string) => L + ((dateOf(key).getTime() - t0) / (t1 - t0)) * plotW;
+  const yOf = (v: number) => T + (1 - (v - lo) / (100 - lo)) * plotH;
+  const xy = pts.map((p) => ({ x: pts.length === 1 ? L + plotW / 2 : xOf(p.key), y: yOf(p.percentage), p }));
+  const last = xy[xy.length - 1];
+  const shown = pick != null ? xy[pick] : last;
+  const label = (k: string) => { const d = dateOf(k); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+  return (
+    <View>
+      <View style={{ height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        accessible accessibilityLabel={`Attendance by ${bucket}: ${pts.length} points, latest ${last.p.percentage}%${average != null ? `, average ${average}%` : ''}`}>
+        {w > 0 ? (
+          <>
+            {ticks.map((v) => (
+              <View key={v} style={{ position: 'absolute', left: L, right: R, top: yOf(v), height: 1, backgroundColor: v === lo ? '#E2E8F0' : '#F1F5F9' }}>
+                <Text style={{ position: 'absolute', left: -L, width: L - 6, top: -7, fontSize: 10, color: MUTE, textAlign: 'right' }}>{v}%</Text>
+              </View>
+            ))}
+            {average != null ? (
+              <View style={{ position: 'absolute', left: L, right: R, top: yOf(average), borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8' }}>
+                <Text style={{ position: 'absolute', right: -R, width: R - 4, top: -14, fontSize: 9.5, color: MUTE, textAlign: 'right' }}>Average</Text>
+                <Text style={{ position: 'absolute', right: -R, width: R - 4, top: 0, fontSize: 10, color: '#334155', fontWeight: '700', textAlign: 'right' }}>{average}%</Text>
+              </View>
+            ) : null}
+            {xy.slice(1).map((b, i) => {
+              const a = xy[i];
+              const dx = b.x - a.x, dy = b.y - a.y;
+              const len = Math.sqrt(dx * dx + dy * dy);
+              return (
+                <View key={`s${b.p.key}`} pointerEvents="none" style={{
+                  position: 'absolute', width: len, height: 2, borderRadius: 1, backgroundColor: '#4F46E5',
+                  left: (a.x + b.x) / 2 - len / 2, top: (a.y + b.y) / 2 - 1, transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
+                }} />
+              );
+            })}
+            {xy.map((q, i) => {
+              const end = i === xy.length - 1; const on = pick === i;
+              const r = end || on ? 5 : 3;
+              return (
+                <TouchableOpacity key={`p${q.p.key}`} onPress={() => setPick(on ? null : i)} hitSlop={10}
+                  accessibilityLabel={`${fmtDay(q.p.key)}: ${q.p.percentage}%`}
+                  style={{ position: 'absolute', left: q.x - 12, top: q.y - 12, width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: r * 2, height: r * 2, borderRadius: r, backgroundColor: '#4F46E5', borderWidth: end || on ? 2 : 0, borderColor: '#fff' }} />
+                </TouchableOpacity>
+              );
+            })}
+            <Text style={{ position: 'absolute', left: L - 4, bottom: 2, fontSize: 10, color: MUTE }}>{label(from || pts[0].key)}</Text>
+            <Text style={{ position: 'absolute', right: R - 4, bottom: 2, fontSize: 10, color: MUTE }}>{label(to || last.p.key)}</Text>
+          </>
+        ) : null}
+      </View>
+      <Text style={{ fontSize: 12, color: '#334155', marginTop: 6 }}>
+        <Text style={{ fontWeight: '700' }}>{shown.p.percentage}%</Text>
+        {` · ${bucket === 'week' ? `Week of ${fmtDay(shown.p.key)}` : fmtDay(shown.p.key)} · `}
+        {shown.p.absent ? `${shown.p.absent} absent of ${shown.p.total}` : `All ${shown.p.total} attended`}
+        {pick == null ? ' (latest)' : ''}
+      </Text>
+    </View>
+  );
+}
+
 export function Bands({ bands }: { bands: { key: string; label: string; count: number }[] }) {
   const max = Math.max(1, ...bands.map((b) => b.count));
   return (
@@ -643,7 +751,7 @@ export function Box({ value, onChange, placeholder, multiline, maxLength = 500, 
   );
 }
 
-/** Present / Absent / Late / Half-Day as four choices. */
+/** The marks a student can be given as choices — Present / Absent (Dec 23 2026). */
 export function MarkPick({ value, onChange, options = [...MARKS] }: { value: string; onChange: (m: string) => void; options?: string[] }) {
   return (
     <View style={s.markPick}>
@@ -666,8 +774,11 @@ export function MarkPick({ value, onChange, options = [...MARKS] }: { value: str
 export type Picked = { uri: string; name: string; mimeType?: string; size?: number; file?: any };
 
 /** Up to three files, 5 MB each — the server's limits, said before upload. */
-export function FilePick({ files, onFiles, label = 'Attach proof (optional)', onError }: {
-  files: Picked[]; onFiles: (f: Picked[]) => void; label?: string; onError?: (msg: string) => void;
+/** The kinds a correction takes (the server's attendance-document filter reads the name). */
+const PROOF_TYPES = /\.(pdf|doc|docx|jpg|jpeg|png|txt)$/i;
+
+export function FilePick({ files, onFiles, label = 'Attach proof (optional)', onError, invalid = false }: {
+  files: Picked[]; onFiles: (f: Picked[]) => void; label?: string; onError?: (msg: string) => void; invalid?: boolean;
 }) {
   const pick = async () => {
     try {
@@ -676,20 +787,26 @@ export function FilePick({ files, onFiles, label = 'Attach proof (optional)', on
         multiple: true, copyToCacheDirectory: true,
       });
       if (res.canceled || !res.assets?.length) return;
-      let next: Picked[] = [...files, ...res.assets.map((a: any) => ({ uri: a.uri, name: a.name || 'file', mimeType: a.mimeType, size: a.size, file: a.file }))];
+      // A file that fails is left out with the reason; the rest stay (Dec 23
+      // 2026 — a HEIC photo used to be picked and then refused by the server).
+      let next: Picked[] = [...files];
+      for (const a of res.assets as any[]) {
+        const f = { uri: a.uri, name: a.name || 'file', mimeType: a.mimeType, size: a.size, file: a.file };
+        if (!PROOF_TYPES.test(f.name)) { onError?.(`${f.name} cannot be attached — use a PDF, Word, JPG, PNG or text file`); continue; }
+        if ((f.size || 0) > 5 * 1024 * 1024) { onError?.(`${f.name} is larger than 5 MB`); continue; }
+        next.push(f);
+      }
       if (next.length > 3) { onError?.('Attach at most 3 files'); next = next.slice(0, 3); }
-      const big = next.find((f) => (f.size || 0) > 5 * 1024 * 1024);
-      if (big) { onError?.(`${big.name} is larger than 5 MB`); next = next.filter((f) => f !== big); }
       onFiles(next);
     } catch (e: any) { onError?.(errText(e)); }
   };
   return (
     <View>
-      <TouchableOpacity style={s.drop} onPress={pick} accessibilityLabel={label}>
+      <TouchableOpacity style={[s.drop, invalid && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} onPress={pick} accessibilityLabel={label}>
         <Ionicons name="cloud-upload-outline" size={20} color="#4338CA" />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.dropTitle}>{label}</Text>
-          <Text style={s.dropSub}>A medical certificate or a note from home — up to 3 files, 5 MB each</Text>
+          <Text style={s.dropSub}>A medical certificate or a note from home — PDF, Word, JPG, PNG or text; up to 3 files, 5 MB each</Text>
         </View>
       </TouchableOpacity>
       {files.length ? (

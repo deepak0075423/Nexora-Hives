@@ -30,13 +30,14 @@ const SUBTITLE: Record<string, string> = {
   mark: 'Take attendance, track student presence and manage corrections.',
   ranking: 'How regularly each student attends, and the class as a whole.',
   mine: 'Manage your attendance, view history and request regularization.',
-  corrections: 'Review what students ask to have corrected, or correct a mark yourself.',
+  corrections: 'Approve or reject what students ask to have corrected. To change a mark yourself, edit the register.',
 };
 
 export default function TeacherAttendanceScreen() {
   // First hook on purpose — an early module-disabled return sits below.
   const scrollRef = useRef<ScrollView>(null);
-  const params = useLocalSearchParams<{ tab?: string; section?: string }>();
+  // A notification opens a register with ?tab=mark&section=…&date=… (a first-period cover).
+  const params = useLocalSearchParams<{ tab?: string; section?: string; date?: string }>();
   const wanted = ALIASES[String(params.tab)] || String(params.tab);
   const [tab, setTab] = useState(TABS.some((t) => t.value === wanted) ? wanted : 'mark');
   const [section] = useState(params.section ? String(params.section) : '');
@@ -66,7 +67,7 @@ export default function TeacherAttendanceScreen() {
         <Head title="Attendance" subtitle={SUBTITLE[tab]} />
         <TabBar tabs={TABS} value={tab} onChange={setTab} />
         {flash.node}
-        {tab === 'mark' ? <MarkTab {...common} initialSection={section} />
+        {tab === 'mark' ? <MarkTab {...common} initialSection={section} initialDate={params.date ? String(params.date) : ''} />
           : tab === 'ranking' ? <RankingTab {...common} initialSection={section} />
           : tab === 'mine' ? <MineTab {...common} />
           : <CorrectionsTab {...common} />}
