@@ -10,6 +10,12 @@
  * switch every parent screen uses; every holder sees their whole history —
  * a student's by academic year, each year's card exactly as it was issued.
  * GET /{student|teacher|parent}/id-cards.
+ *
+ * Dec 23 2026 (ID-05, ID-11): the showcase holds the card in force only, and
+ * ID Card History the cards before it — the card in force used to be listed
+ * again below itself as "Active", and with no card in force the newest old
+ * card took the showcase. An earlier card opened from the history says so,
+ * with the way back.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Modal, ActivityIndicator, useWindowDimensions } from 'react-native';
@@ -37,7 +43,7 @@ const STATUS: Record<string, { label: string; fg: string; bg: string }> = {
   reissued: { label: 'Reissued', fg: '#6D28D9', bg: '#EDE9FE' },
   cancelled: { label: 'Cancelled', fg: '#52525B', bg: '#F4F4F5' },
 };
-const REASON: Record<string, string> = { lost: 'lost', damaged: 'damaged', details: 'details changed', other: 'reissued' };
+const REASON: Record<string, string> = { lost: 'lost', damaged: 'damaged', details: 'details changed', cancelled: 'after cancellation', other: 'reissued' };
 
 function words(c: any) {
   if (!c) return '';
@@ -131,7 +137,10 @@ export default function IdCardScreen() {
   }, [d, role, who, user?.name]);
   const cards: any[] = holder?.cards || [];
   const current = holder?.current || null;
-  const shown = cards.find((c) => c._id === shownId) || current || cards[0] || null;
+  const shown = cards.find((c) => c._id === shownId) || current || null;
+  // Opened from the history: not the card in force.
+  const looking = !!shown && shown._id !== current?._id;
+  const earlier = useMemo(() => cards.filter((c) => c._id !== current?._id), [cards, current?._id]);
   useEffect(() => { setShownId(null); setBack(false); }, [who]);
 
   const share = async () => {
@@ -142,7 +151,7 @@ export default function IdCardScreen() {
     setSharing(false);
   };
 
-  const groups = useMemoGroups(cards);
+  const groups = useMemoGroups(earlier);
   if (disabled) return (<><Stack.Screen options={{ title: 'ID Card' }} /><ModuleDisabled /></>);
   const kids = role === 'parent' ? [{ _id: 'me', name: `${user?.name || 'Me'} (me)` }, ...(d?.children || [])] : [];
   const landscape = shown?.design?.layout === 'landscape';
@@ -158,6 +167,16 @@ export default function IdCardScreen() {
         {!d && error ? <Empty icon="cloud-offline-outline" text={error} /> : null}
         {d && role === 'parent' && who !== 'me' && holder && holder.idCardOn === false ? (
           <Empty icon="card-outline" text={`${holder.schoolName || 'This school'} does not issue ID cards through Aksharum.`} />
+        ) : null}
+
+        {d && looking ? (
+          <View style={s.looking}>
+            <Ionicons name="time-outline" size={16} color={Colors.primary} />
+            <Text style={s.lookingText} numberOfLines={2}>{shown.status === 'generated' ? 'The card for the coming year' : 'An earlier card, from ID Card History'}</Text>
+            <TouchableOpacity style={s.lookingBtn} onPress={() => { setShownId(null); setBack(false); }} accessibilityRole="button">
+              <Text style={s.lookingBtnText}>{current ? 'Back to current card' : 'Close'}</Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
         {d && shown ? (
@@ -216,10 +235,10 @@ export default function IdCardScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {cards.length ? (
+        {earlier.length ? (
           <View style={{ marginTop: Spacing.lg }}>
             <Text style={s.h2}>ID Card History</Text>
-            <Text style={s.h2sub}>{cards[0]?.kind === 'student' ? 'A new card every academic year — each stays exactly as it was issued.' : 'Every card issued, including any it replaced.'}</Text>
+            <Text style={s.h2sub}>{earlier[0]?.kind === 'student' ? 'A new card every academic year — each stays exactly as it was issued.' : current ? 'Cards issued before the current one.' : 'Cards issued so far.'}</Text>
             {groups.map((g) => (
               <View key={g.key} style={{ marginTop: 10 }}>
                 {g.label ? <Text style={s.groupLabel}>{g.label}</Text> : null}
@@ -292,6 +311,10 @@ const s = StyleSheet.create({
   noneText: { fontSize: 13, color: 'rgba(255,255,255,0.72)', textAlign: 'center', lineHeight: 19 },
   next: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#A5B4FC', backgroundColor: '#EEF2FF' },
   nextText: { flex: 1, fontSize: 12.5, fontWeight: '600', color: Colors.primary },
+  looking: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, paddingVertical: 8, paddingLeft: 12, paddingRight: 8, borderRadius: 12, backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#C7D2FE' },
+  lookingText: { flex: 1, fontSize: 12.5, fontWeight: '600', color: Colors.primary },
+  lookingBtn: { height: 34, paddingHorizontal: 12, borderRadius: 9, backgroundColor: Colors.primary, justifyContent: 'center' },
+  lookingBtnText: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
   h2: { fontSize: 16, fontWeight: '800', color: Colors.text },
   h2sub: { marginTop: 2, fontSize: 12, color: Colors.textSecondary },
   groupLabel: { fontSize: 13, fontWeight: '800', color: Colors.text, marginBottom: 6, marginTop: 4 },

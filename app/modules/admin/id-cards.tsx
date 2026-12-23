@@ -6,7 +6,7 @@
  * GET /admin/id-cards/overview, /lookup, /activity — the same as the web.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, ActivityIndicator, Keyboard, useWindowDimensions } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -72,6 +72,9 @@ export default function AdminIdCards() {
 
   const check = async () => {
     if (!q.trim()) return;
+    // The answer is what matters now: the keyboard goes and stays gone — it
+    // used to stay up over the answer (Dec 23 2026, ID-09).
+    Keyboard.dismiss();
     setChecking(true); setMiss('');
     try {
       setRes(unwrap(await lookupIdCard(q.trim())));
