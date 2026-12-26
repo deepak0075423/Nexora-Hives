@@ -57,6 +57,8 @@ export const Colors = {
     idcard:     { bg: '#DBEAFE', icon: '#1D4ED8' },
     medical:    { bg: '#FFE4E6', icon: '#E11D48' },
     medicalDesk: { bg: '#FFE4E6', icon: '#BE123C' },
+    certs:      { bg: '#FEF3C7', icon: '#B45309' },
+    certsAdmin: { bg: '#FEF3C7', icon: '#B45309' },
   },
 
   // Tab bar

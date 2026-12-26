@@ -29,6 +29,7 @@ export interface ModuleFlags {
   feedback?: boolean;
   employeeDirectory?: boolean;
   medical?: boolean;
+  certificate?: boolean;
   /** School module enablement, before designation permissions are applied. */
   schoolModules?: Record<string, boolean>;
   /** 'admin' | 'user' | 'none' per module, after school gating. */

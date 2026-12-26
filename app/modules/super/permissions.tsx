@@ -28,6 +28,8 @@ const MODULES: { key: string; label: string; desc: string }[] = [
   { key: 'employeeDirectory', label: 'Employee Directory', desc: 'Staff directory assembled from existing employee records' },
   { key: 'idCard',       label: 'ID Cards',       desc: 'Student, teacher, staff and parent ID cards, QR verification and printing' },
   { key: 'medical',      label: 'Medical Room',   desc: 'Medical visits, teacher requests, incidents, medicines, vaccinations, checkups and health records' },
+  { key: 'admission',    label: 'Admissions',     desc: 'Enquiries, applications, entrance tests, merit lists and enrolment' },
+  { key: 'certificate',  label: 'Certificates',   desc: 'Certificate designer, issuing to students, teachers and staff, revocation and QR verification' },
   { key: 'chat',         label: 'Chat',           desc: 'Real-time messaging' },
   { key: 'feedback',     label: 'Teacher Feedback', desc: 'Student feedback campaigns, analytics & reports' },
 ].sort((a, b) => natural(a.label, b.label));   // A–Z by name

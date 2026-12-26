@@ -5,6 +5,7 @@ import { Colors, Spacing } from '@/constants/theme';
 import * as adminApi from '@/api/admin.api';
 import TeacherFormModal from './teacher-form';
 import BulkImportModal from '@/components/BulkImportModal';
+import HolderCerts from '@/components/certificate/HolderCerts';
 import TeacherDependencyModal from '@/components/TeacherDependencyModal';
 import {
   unwrap, LoaderView, Empty, Badge, RowItem, SearchBar, FAB, FormModal,
@@ -141,6 +142,7 @@ export default function AdminTeachersScreen() {
         <KV label="Experience" value={p?.employmentType === 'experienced' ? (experienceText(p?.totalExperience) || 'Experienced') : (p?.employmentType ? 'Fresher' : '--')} />
         <KV label="Emergency Contact" value={p?.emergencyContactName ? `${p.emergencyContactName} · ${p.emergencyContactPhone || ''}`.trim() : '--'} />
         <KV label="Status" value={<Badge label={u?.isActive === false ? 'inactive' : 'active'} />} />
+        <HolderCerts userId={u?._id} name={u?.name} kind="employee" onLeave={() => setDetail(null)} />
         <View style={{ marginTop: 12 }}>
           {/* The whole record, edited with the wizard that created it. */}
           <ActionBtn label="Edit full record" tone="info" onPress={() => { setEditing({ _id: u._id, name: u.name }); setDetail(null); }} />

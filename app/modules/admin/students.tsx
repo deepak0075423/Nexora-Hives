@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/kit';
 import StudentFormModal from './student-form';
 import BulkImportModal from '@/components/BulkImportModal';
+import HolderCerts from '@/components/certificate/HolderCerts';
 
 export default function AdminStudentsScreen() {
   const [list, setList] = useState<any[]>([]);
@@ -128,6 +129,7 @@ export default function AdminStudentsScreen() {
         <KV label="Emergency contact" value={p?.emergencyContactName
           ? `${p.emergencyContactName} (${p.emergencyContactRelation || 'contact'}) · ${p.emergencyContactPhone || '--'}`
           : '--'} />
+        <HolderCerts userId={u?._id} name={u?.name} kind="student" onLeave={() => setDetail(null)} />
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           <View style={{ flex: 1 }}>
             <ActionBtn label="Edit" tone="info" onPress={() => { setEditing(u); setDetail(null); setShowForm(true); }} />

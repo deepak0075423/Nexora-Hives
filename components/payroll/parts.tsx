@@ -242,7 +242,9 @@ export function Steps({ step = 1, labels = RUN_STEPS }: { step?: number; labels?
         const done = i + 1 < step;
         const on = i + 1 === step;
         return (
-          <View key={l} style={s.step}>
+          // Each step's line reaches back into the step before it: earlier steps
+          // stack above later ones, so the line passes under the dot, not through it.
+          <View key={l} style={[s.step, { zIndex: labels.length - i }]}>
             {i > 0 && <View style={[s.stepLine, (done || on) && { backgroundColor: '#C7D2FE' }]} />}
             <View style={[s.stepDot, done && { backgroundColor: '#DCFCE7' }, on && { backgroundColor: Colors.primary }]}>
               {done
