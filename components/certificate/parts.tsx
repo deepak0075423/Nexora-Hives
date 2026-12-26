@@ -20,12 +20,12 @@ import { saveAndShare } from '@/components/payroll/parts';
 /** The server's categories (services/certificate/design.js CATEGORIES). */
 export const CATEGORY_LABEL: Record<string, string> = {
   merit: 'Merit', achievement: 'Achievement', participation: 'Participation', sports: 'Sports', appreciation: 'Appreciation',
-  character: 'Character', bonafide: 'Bonafide', completion: 'Course completion', attendance: 'Perfect attendance', training: 'Training',
+  character: 'Character', bonafide: 'Bonafide', transfer: 'Transfer (TC)', completion: 'Course completion', attendance: 'Perfect attendance', training: 'Training',
   experience: 'Experience', service: 'Service', employment: 'Employment', custom: 'Custom',
 };
 export const CATEGORY_ICON: Record<string, string> = {
   merit: 'trophy', achievement: 'trophy', sports: 'football', participation: 'people', appreciation: 'star',
-  character: 'heart', attendance: 'calendar', completion: 'school', bonafide: 'document-text', training: 'book',
+  character: 'heart', attendance: 'calendar', completion: 'school', bonafide: 'document-text', transfer: 'exit', training: 'book',
   experience: 'briefcase', service: 'shield-checkmark', employment: 'briefcase', custom: 'ribbon',
 };
 
@@ -38,7 +38,7 @@ export const TINT: Record<string, Tint> = {
 };
 const CATEGORY_TONE: Record<string, string> = {
   merit: 'indigo', achievement: 'violet', participation: 'blue', sports: 'orange', appreciation: 'rose',
-  character: 'emerald', bonafide: 'slate', completion: 'green', attendance: 'blue', training: 'violet',
+  character: 'emerald', bonafide: 'slate', transfer: 'amber', completion: 'green', attendance: 'blue', training: 'violet',
   experience: 'emerald', service: 'amber', employment: 'slate', custom: 'gray',
 };
 export const categoryTint = (key?: string) => TINT[CATEGORY_TONE[key || ''] || 'slate'];

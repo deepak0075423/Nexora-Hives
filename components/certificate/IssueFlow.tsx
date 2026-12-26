@@ -232,6 +232,9 @@ function PeopleStep({ type, template, year, setYear, chosen, setChosen }: any) {
 function DetailsStep({ inputs, title, setTitle, values, setValues, perPerson, setPerPerson, people, templateTitle }: any) {
   const batch = inputs.filter((f: any) => !f.perRecipient);
   const each = inputs.filter((f: any) => f.perRecipient);
+  const many = people.length > 1;
+  // With the batch box hidden (one person), a batch value typed earlier still shows as the grey fallback.
+  const shown = (f: any) => (many || !values[f.key] ? f : { ...f, default: values[f.key] });
   return (
     <View>
       <View style={{ marginBottom: 12 }}>
@@ -247,23 +250,28 @@ function DetailsStep({ inputs, title, setTitle, values, setValues, perPerson, se
       {each.length ? (
         <View style={{ marginTop: 4 }}>
           <Text style={s.h3}>For each person</Text>
-          <Text style={s.hint}>Left empty, a person gets the value under “For anyone left empty”{each.some((f: any) => f.default) ? ' or the default' : ''}.</Text>
+          <Text style={s.hint}>
+            {many ? `Left empty, a person gets the value under “For anyone left empty”${each.some((f: any) => f.default) ? ' or the default' : ''}.` : (each.some((f: any) => f.default) ? 'Left empty, the default shown in grey is used.' : 'Typed in for this person only.')}
+          </Text>
           {people.map((p: any) => (
             <View key={p._id} style={s.eachCard}>
               <Text style={s.personName} numberOfLines={1}>{p.name}</Text>
               {p.line ? <Text style={[s.personLine, { marginBottom: 8 }]} numberOfLines={1}>{p.line}</Text> : null}
               {each.map((f: any) => (
-                <Field key={f.key} f={f} required={f.required} value={perPerson[p._id]?.[f.key] ?? ''}
+                <Field key={f.key} f={shown(f)} required={f.required} value={perPerson[p._id]?.[f.key] ?? ''}
                   onChange={(v) => setPerPerson((x: any) => ({ ...x, [p._id]: { ...(x[p._id] || {}), [f.key]: v } }))} />
               ))}
             </View>
           ))}
-          <View style={[s.eachCard, { backgroundColor: Colors.surfaceAlt }]}>
-            <Text style={[s.personName, { marginBottom: 8 }]}>For anyone left empty</Text>
-            {each.map((f: any) => (
-              <Field key={f.key} f={f} value={values[f.key] ?? ''} onChange={(v) => setValues((x: any) => ({ ...x, [f.key]: v }))} />
-            ))}
-          </View>
+          {/* One person: the batch box would only repeat their own fields. */}
+          {many ? (
+            <View style={[s.eachCard, { backgroundColor: Colors.surfaceAlt }]}>
+              <Text style={[s.personName, { marginBottom: 8 }]}>For anyone left empty</Text>
+              {each.map((f: any) => (
+                <Field key={f.key} f={f} value={values[f.key] ?? ''} onChange={(v) => setValues((x: any) => ({ ...x, [f.key]: v }))} />
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
