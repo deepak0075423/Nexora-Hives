@@ -1,4 +1,5 @@
 import api from './axios';
+import { viewYear } from '@/utils/yearView';
 
 // ── Inbox / receipts (all authenticated users) ──────────────────────────────
 export const getInbox           = (page = 1) => api.get('/notifications/inbox',     { params: { page, limit: 20 } });
@@ -27,10 +28,14 @@ export const getSent = (params: NotifQuery = {}) =>
   api.get('/notifications/sent', { params: { page: 1, limit: 20, ...params } });
 
 // ── Actions ──────────────────────────────────────────────────────────────────
-export const markAllRead        = ()           => api.post('/notifications/mark-all-read');
+// While the header's switcher is on another year the list is that year's, and so
+// is what acts on all of it. Named in the body: the header narrows reads only.
+const inView = () => ({ year: viewYear() || undefined });
+
+export const markAllRead        = ()           => api.post('/notifications/mark-all-read', inView());
 export const clearAll           = ()           => api.post('/notifications/clear-all');
 /** Clears every notification already read, and only those. */
-export const archiveRead        = ()           => api.post('/notifications/archive-read');
+export const archiveRead        = ()           => api.post('/notifications/archive-read', inView());
 export const markOneRead        = (id: string) => api.patch(`/notifications/${id}/mark-read`);
 export const markOneUnread      = (id: string) => api.patch(`/notifications/${id}/mark-unread`);
 /** Archive one. The DELETE is the bell's "clear", which is the same thing. */
@@ -46,7 +51,9 @@ export const bulkNotifications  = (ids: string[], action: string) =>
   api.post('/notifications/bulk', { ids, action });
 /** Empties one box — 'inbox', 'archived' or 'all'. */
 export const deleteAllNotifications = (box: string) =>
-  api.post('/notifications/delete-all', { box });
+  api.post('/notifications/delete-all', { box, ...inView() });
+/** Takes these off the sender's own Sent list; everyone they reached keeps theirs. */
+export const removeSent         = (ids: string[]) => api.post('/notifications/sent/remove', { ids });
 
 // ── Helper for admin send form ───────────────────────────────────────────────
 export const getSectionsByClass = (classId: string) => api.get(`/notifications/classes/${classId}/sections`);

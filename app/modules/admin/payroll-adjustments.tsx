@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Alert, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Colors, Spacing } from '@/constants/theme';
 import * as payrollApi from '@/api/payroll.api';
 import ModuleDisabled from '@/components/ModuleDisabled';
@@ -32,8 +32,10 @@ const CATEGORIES = ['Travel', 'Accommodation', 'Meals', 'Materials', 'Phone & In
 
 export default function AdminPayrollAdjustmentsScreen() {
   const now = new Date();
-  const [tab, setTab] = useState('advances');
-  const [status, setStatus] = useState('active');
+  // A notice about a claim opens on the claims (?tab=claims).
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState(asked === 'claims' ? 'claims' : 'advances');
+  const [status, setStatus] = useState(asked === 'claims' ? 'pending' : 'active');
   const [rows, setRows] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>({});
   const [loading, setLoading] = useState(true);

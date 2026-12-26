@@ -835,8 +835,9 @@ function AdminContent({ data, schoolModules, holidays }: {
       )}
 
       {notices.length > 0 && (
+        // What this school sent out — so "View all" opens Sent, not the inbox.
         <Panel title="Announcements" actionLabel="View all"
-          onAction={() => router.push('/modules/alerts' as any)} padded={false}>
+          onAction={() => router.push('/modules/alerts?tab=sent' as any)} padded={false}>
           {notices.slice(0, 4).map((n: any, i: number) => (
             <React.Fragment key={n._id ?? i}>
               {i > 0 && <RowSep />}

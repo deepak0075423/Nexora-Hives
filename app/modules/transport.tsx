@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Linking } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import * as t from '@/api/transport.api';
 import ModuleDisabled from '@/components/ModuleDisabled';
@@ -18,7 +18,10 @@ export default function StudentTransportScreen() {
   const [track, setTrack] = useState<any>(null);
   const [att, setAtt] = useState<any[]>([]);
   const [inv, setInv] = useState<any[]>([]);
+  // A notice opens on what it is about: ?tab=track, ?tab=fees.
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState('bus');
+  useEffect(() => { if (['bus', 'track', 'att', 'fees'].includes(String(asked))) setTab(String(asked)); }, [asked]);
   const [disabled, setDisabled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 

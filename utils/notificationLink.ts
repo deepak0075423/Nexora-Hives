@@ -23,10 +23,14 @@ export function notificationPath(receiptOrLink: any): string | null {
   return link?.mobile || null;
 }
 
-/** True when the sender chose this destination, rather than it being the inbox fallback. */
+/**
+ * True when the sender chose this destination, rather than it being the inbox
+ * fallback — and the app has a screen for it. This list is none: a tap marked
+ * the notification read and showed nothing.
+ */
 export function hasTarget(receiptOrLink: any): boolean {
   const link: NotificationLink | undefined = receiptOrLink?.link ?? receiptOrLink;
-  return !!link?.mobile && link.resolved !== false;
+  return !!link?.mobile && link.resolved !== false && !link.mobile.startsWith('/(tabs)/notifications');
 }
 
 // ── Deferred destinations ────────────────────────────────────────────────────

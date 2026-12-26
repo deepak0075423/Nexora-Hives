@@ -16,8 +16,10 @@ import * as superAdminApi from '@/api/superadmin.api';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface TargetOption { value: string; label: string; needsClass?: boolean; needsSection?: boolean; needsSchools?: boolean; }
-interface ClassItem  { _id: string; classNumber: number; className?: string; sections: { _id: string; name?: string }[] }
+interface ClassItem  { _id: string; classNumber: number; className?: string; sections: { _id: string; sectionName?: string }[] }
 interface SchoolItem { _id: string; name: string; }
+/** One of a teacher's own classes, and how they hold it (GET /teacher/sections). */
+interface MySection  { _id: string; className?: string; sectionName?: string; roles?: string[]; subjects?: string[]; studentCount?: number }
 
 // ── Target options per role ───────────────────────────────────────────────────
 
@@ -35,10 +37,18 @@ const ADMIN_TARGETS: TargetOption[] = [
   { value: 'section_parents',  label: 'Section — Parents',  needsClass: true, needsSection: true },
 ];
 
+// A teacher writes to the classes they are class teacher, vice class teacher or
+// subject teacher of — each on its own, or all at once (Dec 2026). The server
+// holds them to the same list.
 const TEACHER_TARGETS: TargetOption[] = [
-  { value: 'section_students', label: 'My Section — Students + parents' },
-  { value: 'section_parents',  label: 'My Section — Parents'  },
+  { value: 'section_students', label: 'Students of a class I teach + their parents', needsSection: true },
+  { value: 'section_parents',  label: 'Parents of students in a class I teach', needsSection: true },
 ];
+const ALL_MINE = 'all-mine';
+const TO_ALL_MINE: Record<string, string> = { section_students: 'my_sections_students', section_parents: 'my_sections_parents' };
+const placeOf = (x: MySection) => `${x.className || 'Class'} — ${x.sectionName ?? ''}`;
+
+const NO_CLASS = 'You are not class teacher, vice class teacher or subject teacher of any class yet, so there is nobody to send to.';
 
 const SUPERADMIN_TARGETS: TargetOption[] = [
   { value: 'all_schools',     label: 'All School Admins' },
@@ -75,15 +85,16 @@ export default function SendNotificationScreen() {
   const [classId, setClassId]       = useState('');
   const [sectionId, setSectionId]   = useState('');
   const [classesLoading, setClassesLoading] = useState(false);
+  const [classesFailed, setClassesFailed]   = useState(false);
 
   // schools (super_admin)
   const [schools, setSchools]             = useState<SchoolItem[]>([]);
   const [targetSchools, setTargetSchools] = useState<string[]>([]);
   const [schoolsLoading, setSchoolsLoading] = useState(false);
 
-  // teacher section (auto-loaded)
-  const [teacherSectionId, setTeacherSectionId] = useState('');
-  const [teacherSectionLabel, setTeacherSectionLabel] = useState('');
+  // a teacher's own classes; null until they are loaded
+  const [mySections, setMySections]         = useState<MySection[] | null>(null);
+  const [sectionsFailed, setSectionsFailed] = useState(false);
 
   // targets for current role
   const targets: TargetOption[] =
@@ -98,17 +109,17 @@ export default function SendNotificationScreen() {
   useEffect(() => {
     if (side === 'admin') loadClasses();
     if (side === 'super-admin') loadSchools();
-    if (side === 'teacher') loadTeacherSection();
+    if (side === 'teacher') loadMySections();
   }, [side]);
 
   const loadClasses = async () => {
-    setClassesLoading(true);
+    setClassesLoading(true); setClassesFailed(false);
     try {
       // The module's own class list: a teacher who runs Notifications is
       // refused the school-admin-only one.
       const res: any = await adminApi.getNotificationClasses();
       setClasses((res as any)?.data ?? res ?? []);
-    } catch { /* empty */ }
+    } catch { setClassesFailed(true); }
     finally { setClassesLoading(false); }
   };
 
@@ -122,25 +133,24 @@ export default function SendNotificationScreen() {
     finally { setSchoolsLoading(false); }
   };
 
-  const loadTeacherSection = async () => {
+  const loadMySections = async () => {
+    setSectionsFailed(false);
     try {
-      const res: any = await teacherApi.getMySection();
-      const section = (res as any)?.data?.section;
-      if (section) {
-        setTeacherSectionId(section._id);
-        const classNum = section.class?.classNumber ?? section.classNumber ?? '';
-        setTeacherSectionLabel(`Class ${classNum}`);
-      }
-    } catch { /* empty */ }
+      const res: any = await teacherApi.getMySections();
+      const list = (res as any)?.data ?? res;
+      setMySections(Array.isArray(list) ? list : []);
+    } catch { setSectionsFailed(true); }
   };
 
   // reset section when class changes
   useEffect(() => { setSectionId(''); }, [classId]);
 
-  // reset class+section when target type changes
+  // reset class+section when target type changes (a teacher's class stays:
+  // students or parents, it is the same class)
   useEffect(() => {
-    setClassId(''); setSectionId(''); setTargetSchools([]);
-  }, [targetType]);
+    setClassId(''); setTargetSchools([]);
+    if (side !== 'teacher') setSectionId('');
+  }, [targetType, side]);
 
   // ── Send ──────────────────────────────────────────────────────────────────
 
@@ -149,9 +159,9 @@ export default function SendNotificationScreen() {
     if (!body.trim())     { Alert.alert('Required', 'Please enter a message body.'); return; }
     if (!targetType)      { Alert.alert('Required', 'Please select a recipient group.'); return; }
     if (!inApp && !email) { Alert.alert('Required', 'Select at least one channel (In-App or Email).'); return; }
-    if (side === 'teacher' && !teacherSectionId) { Alert.alert('No Section', 'You are not assigned to any section.'); return; }
+    if (side === 'teacher' && mySections && !mySections.length) { Alert.alert('No class yet', NO_CLASS); return; }
     if (currentTarget?.needsClass && !classId)          { Alert.alert('Required', 'Please select a class.'); return; }
-    if (currentTarget?.needsSection && !sectionId)      { Alert.alert('Required', 'Please select a section.'); return; }
+    if (currentTarget?.needsSection && !sectionId)      { Alert.alert('Required', side === 'teacher' ? 'Please select a class.' : 'Please select a section.'); return; }
     if (currentTarget?.needsSchools && targetSchools.length === 0) { Alert.alert('Required', 'Please select at least one school.'); return; }
 
     const payload: Record<string, any> = {
@@ -162,7 +172,9 @@ export default function SendNotificationScreen() {
     };
 
     if (side === 'teacher') {
-      payload.sectionId = teacherSectionId;
+      // All at once carries no list: the server works out which classes are theirs.
+      if (sectionId === ALL_MINE) payload.targetType = TO_ALL_MINE[targetType];
+      else payload.sectionId = sectionId;
     } else {
       if (currentTarget?.needsClass)   payload.classId   = classId;
       if (currentTarget?.needsSection) payload.sectionId = sectionId;
@@ -171,11 +183,13 @@ export default function SendNotificationScreen() {
 
     setSending(true);
     try {
-      if (side === 'admin')       await adminApi.sendNotification(payload);
-      else if (side === 'teacher') await teacherApi.sendNotification(payload);
-      else                        await superAdminApi.sendNotification(payload);
+      const res: any =
+        side === 'admin'   ? await adminApi.sendNotification(payload) :
+        side === 'teacher' ? await teacherApi.sendNotification(payload) :
+                             await superAdminApi.sendNotification(payload);
 
-      Alert.alert('Sent!', 'Notification delivered successfully.', [
+      const n = res?.data?.recipientCount;
+      Alert.alert('Sent!', n ? `Sent to ${n} recipient${n === 1 ? '' : 's'}.` : 'Notification delivered successfully.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err: any) {
@@ -189,6 +203,20 @@ export default function SendNotificationScreen() {
 
   const selectedClass = classes.find(c => c._id === classId);
   const sections = selectedClass?.sections ?? [];
+  // A teacher's choices: every class of theirs, and all of them when there are two or more.
+  const mine = mySections ?? [];
+  const myOptions = [
+    ...(mine.length > 1 ? [{ value: ALL_MINE, label: 'All my classes', sub: mine.map(placeOf).join(', ') }] : []),
+    ...mine.map((x) => ({
+      value: x._id,
+      label: placeOf(x),
+      sub: [
+        (x.roles ?? []).join(' + '),
+        (x.subjects ?? []).join(', '),
+        x.studentCount != null ? `${x.studentCount} student${x.studentCount === 1 ? '' : 's'}` : '',
+      ].filter(Boolean).join(' · '),
+    })),
+  ];
 
   const toggleSchool = (id: string) =>
     setTargetSchools(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
@@ -248,12 +276,43 @@ export default function SendNotificationScreen() {
           ))}
         </View>
 
-        {/* Teacher auto-section info */}
-        {side === 'teacher' && teacherSectionLabel !== '' && targetType !== '' && (
-          <View style={s.infoBox}>
-            <Ionicons name="information-circle" size={16} color={Colors.info} />
-            <Text style={s.infoText}>Sending to your assigned section ({teacherSectionLabel})</Text>
-          </View>
+        {/* Teacher: which of their classes */}
+        {side === 'teacher' && currentTarget?.needsSection && (
+          <>
+            <SectionLabel label="Select Class" required />
+            {sectionsFailed ? (
+              <TouchableOpacity style={s.infoBox} onPress={loadMySections} activeOpacity={0.75}>
+                <Ionicons name="refresh" size={16} color={Colors.info} />
+                <Text style={s.infoText}>Your classes could not be loaded. Tap to try again.</Text>
+              </TouchableOpacity>
+            ) : !mySections ? (
+              <ActivityIndicator size="small" color={Colors.primary} style={{ marginBottom: 12 }} />
+            ) : !mine.length ? (
+              <View style={s.infoBox}>
+                <Ionicons name="information-circle" size={16} color={Colors.info} />
+                <Text style={s.infoText}>{NO_CLASS}</Text>
+              </View>
+            ) : (
+              <View style={s.optionGroup}>
+                {myOptions.map((o) => {
+                  const on = sectionId === o.value;
+                  return (
+                    <TouchableOpacity key={o.value} style={[s.option, on && s.optionActive]}
+                      onPress={() => setSectionId(o.value)} activeOpacity={0.75}
+                      accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                      <View style={[s.optionRadio, on && s.optionRadioActive]}>
+                        {on && <View style={s.optionRadioInner} />}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[s.optionLabel, s.optionLabelStacked, on && s.optionLabelActive]}>{o.label}</Text>
+                        {!!o.sub && <Text style={s.optionSub}>{o.sub}</Text>}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </>
         )}
 
         {/* Admin: Class selector */}
@@ -262,6 +321,13 @@ export default function SendNotificationScreen() {
             <SectionLabel label="Select Class" required />
             {classesLoading ? (
               <ActivityIndicator size="small" color={Colors.primary} style={{ marginBottom: 12 }} />
+            ) : classesFailed ? (
+              <TouchableOpacity style={s.infoBox} onPress={loadClasses} activeOpacity={0.75}>
+                <Ionicons name="refresh" size={16} color={Colors.info} />
+                <Text style={s.infoText}>The classes could not be loaded. Tap to try again.</Text>
+              </TouchableOpacity>
+            ) : !classes.length ? (
+              <Text style={s.noData}>There are no classes in this academic year yet.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
                 {classes.map((c) => (
@@ -288,14 +354,14 @@ export default function SendNotificationScreen() {
               <Text style={s.noData}>No sections found for this class.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
-                {sections.map((sec, i) => (
+                {sections.map((sec) => (
                   <TouchableOpacity
                     key={sec._id}
                     style={[s.chip, sectionId === sec._id && s.chipActive]}
                     onPress={() => setSectionId(sec._id)}
                   >
                     <Text style={[s.chipText, sectionId === sec._id && s.chipTextActive]}>
-                      {sec.name ?? `Section ${i + 1}`}
+                      {sec.sectionName}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -339,7 +405,7 @@ export default function SendNotificationScreen() {
         )}
 
         {/* Channels */}
-        <SectionLabel label="Delivery Channels" />
+        <SectionLabel label="Delivery Channels" required />
         <View style={s.channelRow}>
           <View style={s.channelItem}>
             <View style={s.channelLeft}>
@@ -444,6 +510,9 @@ const s = StyleSheet.create({
   optionRadioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.primary },
   optionLabel: { flex: 1, fontSize: 14, color: Colors.text },
   optionLabelActive: { fontWeight: '600', color: Colors.primary },
+  // Above its own second line the label takes its own height, not the row's.
+  optionLabelStacked: { flex: 0 },
+  optionSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
 
   infoBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,

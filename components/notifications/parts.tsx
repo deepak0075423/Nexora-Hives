@@ -82,13 +82,29 @@ export const SORTS = [
   { value: 'title',    label: 'Title (A–Z)' },
 ];
 
-export const TARGET_LABEL: Record<string, string> = {
+const TARGET_LABEL: Record<string, string> = {
   all: 'Everyone', all_teachers: 'All Teachers', all_students: 'All Students',
-  all_parents: 'All Parents', class_students: 'Class Students',
-  class_parents: 'Class Parents', section_students: 'Section Students',
+  all_parents: 'All Parents', all_students_parents: 'All Students + Parents',
+  class_students: 'Class Students', class_parents: 'Class Parents', class_all: 'Class Students + Parents',
+  section_students: 'Section Students',
   section_parents: 'Section Parents', section_all: 'Section Everyone',
+  my_sections_students: 'All my classes — Students', my_sections_parents: 'All my classes — Parents',
   all_schools: 'All Schools', specific_school: 'Specific School',
   individual: 'Raised by a module',
+};
+
+// Sent to one class: the class is named — a teacher of four could not tell four
+// "Section Students" apart. The same words as the web's Sent list.
+const IN_CLASS: Record<string, string> = {
+  class_students: 'Students', class_parents: 'Parents', class_all: 'Students + Parents',
+  section_students: 'Students', section_parents: 'Parents', section_all: 'Everyone',
+};
+
+/** Who a sent notification went to: "Class 7 — A · Students", "All Teachers". */
+export const audienceOf = (n: any): string => {
+  const type  = String(n?.target?.type ?? '');
+  const where = [n?.place?.className, n?.place?.sectionName].filter(Boolean).join(' — ');
+  return where && IN_CLASS[type] ? `${where} · ${IN_CLASS[type]}` : TARGET_LABEL[type] || type || '—';
 };
 
 // ── Text ─────────────────────────────────────────────────────────────────────
@@ -123,6 +139,12 @@ export function timeAgo(iso?: string) {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+/** “Fee reminder for December” — a notification by its title, in a question about it. */
+export const named = (title?: string | null): string => {
+  const t = plain(title) || 'This notification';
+  return `“${t.length > 90 ? `${t.slice(0, 88).trimEnd()}…` : t}”`;
+};
+
 export const fullWhen = (iso?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -154,10 +176,13 @@ export interface Receipt {
  *
  * Tapping opens it. While the screen is selecting, tapping ticks it instead —
  * a long press is how selection starts, which is the platform's own idiom and
- * keeps a checkbox off every row until one is wanted.
+ * keeps a checkbox off every row until one is wanted. The dustbin at its end
+ * deletes just this one, as on the web (Dec 2026); the screen asks first. A
+ * screen reader reads the row as one button and never reaches the dustbin, so
+ * deleting is one of the row's own actions there.
  */
 export function NotifRow({
-  row, picked, selecting, onOpen, onToggle, onLongPress,
+  row, picked, selecting, onOpen, onToggle, onLongPress, onDelete,
 }: {
   row: Receipt;
   picked?: boolean;
@@ -165,6 +190,7 @@ export function NotifRow({
   onOpen: (r: Receipt) => void;
   onToggle: (r: Receipt) => void;
   onLongPress: (r: Receipt) => void;
+  onDelete: (r: Receipt) => void;
 }) {
   const n = row.notification;
   if (!n) return null;
@@ -174,6 +200,8 @@ export function NotifRow({
       activeOpacity={0.8}
       onPress={() => (selecting ? onToggle(row) : onOpen(row))}
       onLongPress={() => onLongPress(row)}
+      accessibilityActions={selecting ? undefined : [{ name: 'delete', label: 'Delete' }]}
+      onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'delete') onDelete(row); }}
       style={[s.row, !row.isRead && s.rowUnread, picked && s.rowPicked]}
     >
       {selecting ? (
@@ -181,7 +209,7 @@ export function NotifRow({
           {picked ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
         </View>
       ) : (
-        <View style={[s.dot, !row.isRead && s.dotOn]} />
+        <View style={[s.dot, !row.isRead && s.dotOn]} accessibilityLabel={row.isRead ? undefined : 'Unread'} />
       )}
 
       <View style={s.mark}>
@@ -196,15 +224,20 @@ export function NotifRow({
         <View style={s.meta}>
           <Text style={s.metaWho} numberOfLines={1}>{row.sender?.name || 'System'}</Text>
           <Text style={s.metaDot}>•</Text>
-          <Text style={s.metaText}>{row.module?.label || 'General'}</Text>
+          <Text style={[s.metaText, (row.module?.label?.length ?? 0) > 10 && s.metaMod]} numberOfLines={1}>{row.module?.label || 'General'}</Text>
           <Text style={s.metaDot}>•</Text>
-          <Text style={s.metaText}>{timeAgo(row.createdAt)}</Text>
+          <Text style={s.metaText} numberOfLines={1}>{timeAgo(row.createdAt)}</Text>
         </View>
       </View>
 
       <View style={s.end}>
         <PriorityPill level={row.priority} />
-        {!selecting && <Ionicons name="chevron-forward" size={15} color={Colors.textLight} />}
+        {!selecting && (
+          <TouchableOpacity style={s.del} onPress={() => onDelete(row)} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel={`Delete "${plain(n.title)}"`}>
+            <Ionicons name="trash-outline" size={16} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -272,11 +305,15 @@ const s = StyleSheet.create({
   body:        { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
 
   meta:     { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
-  metaWho:  { fontSize: 11, fontWeight: '600', color: Colors.textSecondary, maxWidth: 120 },
-  metaText: { fontSize: 11, color: Colors.textLight },
+  // On a narrow phone a long sender's name gives way, and a long module name
+  // ("Employee Directory") along with it; a short one and the time never do.
+  metaWho:  { fontSize: 11, fontWeight: '600', color: Colors.textSecondary, maxWidth: 120, flexShrink: 1 },
+  metaText: { fontSize: 11, color: Colors.textLight, flexShrink: 0 },
+  metaMod:  { flexShrink: 1 },
   metaDot:  { fontSize: 11, color: Colors.border },
 
   end: { alignItems: 'flex-end', gap: 6 },
+  del: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginRight: -4, marginBottom: -4 },
 
   filterLabel: {
     fontSize: 12, fontWeight: '700', color: Colors.textSecondary,

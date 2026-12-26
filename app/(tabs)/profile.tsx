@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { logout } from '@/api/auth.api';
 import { getProfile } from '@/api/profile.api';
 import { FormModal } from '@/components/ui/kit';
+import { useModules } from '@/hooks/useModules';
 import { experienceText } from '@/utils/validators';
 
 interface ProfileData {
@@ -116,6 +117,10 @@ export default function ProfileScreen() {
   const { user, signOut, accounts, switchAccount, switchPost, addAccount, reload } = useAuth();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  // A student or a parent asks their school, in the app's own Chat, when the
+  // school runs it (Dec 2026 — the web's "Need Help?" does the same).
+  const { modules } = useModules();
+  const asksSchool = (user?.role === 'student' || user?.role === 'parent') && modules?.chat === true;
 
   const [data, setData]         = useState<ProfileData | null>(null);
   const [loading, setLoading]   = useState(true);
@@ -276,7 +281,9 @@ export default function ProfileScreen() {
             <MenuItem
               icon="help-circle-outline"
               label="Help & Support"
-              onPress={() => Alert.alert('Help & Support', 'For assistance, contact us at:\nsupport@aksharum.com')}
+              onPress={() => (asksSchool
+                ? router.push('/modules/chat' as any)
+                : Alert.alert('Help & Support', 'For assistance, contact us at:\nsupport@aksharum.com'))}
             />
             <MenuItem
               icon="information-circle-outline"
