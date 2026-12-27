@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getProfile, updateProfile } from '@/api/profile.api';
 import { phoneError, phoneInputValue } from '@/utils/validators';
 import { type TextKind } from '@/utils/textRules';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -308,10 +309,7 @@ export default function EditProfileScreen() {
     return (
       <>
         <Stack.Screen options={{ title: 'Edit Profile', headerBackTitle: 'Profile' }} />
-        <View style={s.loadWrap}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={s.loadText}>Loading your profile…</Text>
-        </View>
+        <SkelLoader shape="detail" label="Loading your profile" />
       </>
     );
   }

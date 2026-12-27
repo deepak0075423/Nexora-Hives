@@ -2,7 +2,7 @@ import { useChildChoice, childIn } from '@/utils/childChoice';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  RefreshControl, ActivityIndicator, StatusBar,
+  RefreshControl, StatusBar,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ import {
   Hero, Highlight, Panel, RowLink, RowSep, LabelledBars, Columns, MeterBar,
   Note, CardRow, BRAND, BRAND_SOFT, TONE, toneFor,
 } from '@/components/dashboard/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 // ─── Module lists per role ────────────────────────────────────────────────────
 // moduleFlag: the key in school.modules that must be true for this module to show.
@@ -992,9 +993,7 @@ export default function DashboardScreen() {
         />
 
         {loading ? (
-          <View style={s.loader}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
+          <SkelLoader shape="page" label="Loading your dashboard" />
         ) : user?.role === 'teacher' ? (
           <TeacherContent data={data} schoolModules={moduleFlags} holidays={holidays} />
         ) : user?.role === 'parent' ? (

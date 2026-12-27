@@ -10,7 +10,7 @@
  * row that counts people opens the list of exactly those people.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius } from '@/constants/theme';
@@ -18,6 +18,7 @@ import * as dirApi from '@/api/employeeDirectory.api';
 import {
   unwrap, LoaderView, Empty, Badge, Card, SegTabs, Select, SearchBar, MODULE_BLOCKED_CODES,
 } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const TABS = [
   { key: 'departments',  label: 'Departments' },
@@ -207,7 +208,7 @@ export default function EmployeeDirectoryAdminScreen() {
                 <Select label="Report" value={report}
                   options={(cur.reports || []).map((r: any) => ({ label: r.label, value: r.key }))}
                   onChange={(v) => setReport(v || 'directory')} />
-                {rowsBusy || !rows ? <View style={{ paddingVertical: 40 }}><ActivityIndicator color={Colors.primary} /></View>
+                {rowsBusy || !rows ? <SkelLoader />
                   : rows.failed ? <Empty icon="cloud-offline-outline" text="Could not build this report" />
                     : !rows.rows.length ? <Empty icon="document-outline" text="No employee records fall into this report yet." />
                       : (

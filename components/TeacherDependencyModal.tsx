@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
 import * as adminApi from '@/api/admin.api';
 import { FormModal, ActionBtn, unwrap, fmtDate } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 /**
  * Delete / Deactivate a teacher, with what still points at them shown first.
@@ -95,7 +96,7 @@ export default function TeacherDependencyModal({ visible, teacher, action, onClo
 
   return (
     <FormModal visible={visible} title={`${verb} ${teacher?.name ?? 'Teacher'}`} onClose={busy ? () => {} : onClose}>
-      {loading && <View style={s.center}><ActivityIndicator color={Colors.accent} /></View>}
+      {loading && <SkelLoader shape="lines" label="Checking what depends on this teacher" />}
 
       {!loading && !!error && (
         <View style={s.alertDanger}><Text style={s.alertDangerText}>{error}</Text></View>

@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
@@ -10,6 +10,7 @@ import * as parentApi from '@/api/parent.api';
 import ModuleDisabled from '@/components/ModuleDisabled';
 import { FocusRow } from '@/components/FocusHighlight';
 import { MODULE_BLOCKED_CODES, Select } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const TYPE_COLORS: Record<string, { bg: string; color: string }> = {
   public:    { bg: '#DCFCE7', color: '#16A34A' },
@@ -83,7 +84,7 @@ export default function HolidaysScreen() {
             ]} />
         )}
         {loading ? (
-          <View style={s.center}><ActivityIndicator size="large" color={Colors.primary} /></View>
+          <SkelLoader />
         ) : holidays.length === 0 ? (
           <View style={s.empty}>
             <Ionicons name="sunny-outline" size={48} color={Colors.textLight} />

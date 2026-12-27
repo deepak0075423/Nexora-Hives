@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl,
+  View, Text, ScrollView, StyleSheet, RefreshControl,
   TouchableOpacity, Alert, Platform,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -12,6 +12,7 @@ import ModuleDisabled from '@/components/ModuleDisabled';
 import { MODULE_BLOCKED_CODES, FormModal, Input, Select, FAB, unwrap } from '@/components/ui/kit';
 import LeavePreviewPanel from '@/components/LeavePreviewPanel';
 import { validateLeaveDates, dateRuleHint, todayStr } from '@/utils/leaveDates';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const EMPTY_APPLY = { academicYear: '', leaveTypeId: '', fromDate: '', toDate: '', leaveMode: 'full_day', halfDaySession: 'first', reason: '' };
 // The academic years (each with its first and last day, from the leave list)
@@ -258,7 +259,7 @@ export default function LeaveScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
       >
         {loading ? (
-          <View style={s.center}><ActivityIndicator size="large" color={Colors.primary} /></View>
+          <SkelLoader shape="page" />
         ) : (
           <>
             {/* Balance — API returns { items: [{leaveType, remaining, used, …}], leaveSettings, … } */}

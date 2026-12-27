@@ -9,11 +9,12 @@
  * day-by-day time picker for exam slots and campus visits.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl, Alert, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius } from '@/constants/theme';
 import { TINT, BRAND, Pill, Note, Btn, Blank, type Tone } from '@/components/inventory/parts';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 export {
   BRAND, TINT, Head, Tiles, Tile, Tabs, Panel, Pill, Rec, Facts, Fact, Note, Blank, Muted, Btn, Sheet, Step, Field, Box, Pick, Spinner,
@@ -147,7 +148,7 @@ export function Page({ title, loading, error, onRetry, onRefresh, children, head
       <Stack.Screen options={{ title, headerRight, ...options }} />
       <ScrollView style={{ flex: 1, backgroundColor: Colors.background }} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}>
-        {loading ? <View style={s.loading}><ActivityIndicator color={BRAND} /></View>
+        {loading ? <SkelLoader />
           : error ? <Blank icon="cloud-offline-outline" title="This could not be loaded" body={error} action={onRetry ? <Btn icon="refresh" onPress={onRetry}>Try again</Btn> : undefined} />
             : children}
       </ScrollView>

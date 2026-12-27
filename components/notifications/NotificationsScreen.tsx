@@ -17,6 +17,7 @@ import {
   FilterChips, KINDS, NotifRow, PRIORITIES, READ_STATES, SORTS,
   type Receipt, audienceOf, fullWhen, moduleIcon, named, plain, timeAgo,
 } from './parts';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 /**
  * Notifications — one screen, every role, both routes.
@@ -497,7 +498,7 @@ export default function NotificationsScreen() {
         contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingTop: 4, paddingBottom: 110 }}
       >
         {loading ? (
-          <View style={s.center}><ActivityIndicator size="large" color={Colors.primary} /></View>
+          <SkelLoader />
         ) : failed ? (
           <Empty icon="cloud-offline-outline" title="Notifications could not be loaded"
             sub="Check your connection, then pull down to try again." />

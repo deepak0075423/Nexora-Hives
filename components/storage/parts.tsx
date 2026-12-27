@@ -16,7 +16,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, RefreshControl, ActivityIndicator, Platform,
+  View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, RefreshControl, Platform,
 } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import { Colors, Radius } from '@/constants/theme';
 import { TextInput } from '@/components/ui/TextInput';
 import type { TextKind } from '@/utils/textRules';
 import { TINT, BRAND, Pill, Btn, Blank, Tabs, type Tone } from '@/components/inventory/parts';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 export {
   BRAND, TINT, Tiles, Tile, Panel, Pill, Facts, Fact, Blank, Muted, Btn, Sheet, Field, Pick, Spinner,
@@ -178,7 +179,7 @@ export function Screen({ title, tab, loading, error, onRetry, onRefresh, childre
         <ScrollView style={{ flex: 1 }} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
           refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={BRAND} /> : undefined}>
           <View style={s.strip}><Tabs value={tab} onChange={go} items={SCREENS} /></View>
-          {loading ? <View style={s.loading}><ActivityIndicator color={BRAND} /></View>
+          {loading ? <SkelLoader />
             : error ? <Blank icon="cloud-offline-outline" title="This could not be loaded" body={error} action={onRetry ? <Btn icon="refresh" onPress={onRetry}>Try again</Btn> : undefined} />
               : children}
         </ScrollView>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import * as studentApi from '@/api/student.api';
 import * as teacherApi from '@/api/teacher.api';
 import * as parentApi from '@/api/parent.api';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const GRADE_COLOR: Record<string, string> = {
   'A+': Colors.success, A: Colors.success,
@@ -68,7 +69,7 @@ export default function StatsScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
         {loading ? (
-          <View style={s.center}><ActivityIndicator size="large" color={Colors.primary} /></View>
+          <SkelLoader />
         ) : items.length === 0 ? (
           <View style={s.empty}>
             <Ionicons name="bar-chart-outline" size={48} color={Colors.textLight} />

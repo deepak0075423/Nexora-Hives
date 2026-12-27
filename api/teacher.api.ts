@@ -7,7 +7,10 @@ export const getMySections       = () => api.get('/teacher/sections');
 export const getSectionDetail    = (id: string) => api.get(`/teacher/sections/${id}`);
 export const getTimetable        = () => api.get('/teacher/timetable');
 export const getAttendance       = (params?: object) => api.get('/teacher/attendance', { params });
-export const markAttendance      = (data: object) => api.post('/teacher/attendance/mark', data);
+// `offline` (offline/axios.d.ts): the version of the register this device last read, and how the
+// change is named while it waits — this is the one save that may be made without a connection.
+export const markAttendance      = (data: object, offline?: { base?: string; label?: string; force?: boolean }) =>
+  api.post('/teacher/attendance/mark', data, offline ? { offline } : undefined);
 export const getMyAttendance     = (params?: object) => api.get('/teacher/my-attendance', { params });
 export const clockIn             = () => api.post('/teacher/my-attendance/clock-in');
 export const clockOut            = () => api.post('/teacher/my-attendance/clock-out');

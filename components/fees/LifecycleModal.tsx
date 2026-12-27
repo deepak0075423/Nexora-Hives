@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ActivityIndicator, Alert, StyleSheet } from 'react-native';
+import { View, Text, Alert, StyleSheet } from 'react-native';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
 import * as feesApi from '@/api/fees.api';
 import { unwrap, FormModal, ActionBtn, Toggle } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 /**
  * Switching a fee structure or a fee head off and on, from the phone.
@@ -82,9 +83,7 @@ export default function LifecycleModal({
   return (
     <FormModal visible={!!row} title={row.name ?? (kind === 'structure' ? 'Fee structure' : 'Fee head')} onClose={onClose}>
       {!impact ? (
-        <View style={{ paddingVertical: Spacing.lg, alignItems: 'center' }}>
-          <ActivityIndicator color={Colors.primary} />
-        </View>
+        <SkelLoader shape="lines" label="Checking what this is used by" />
       ) : (
         <>
           <View style={s.grid}>

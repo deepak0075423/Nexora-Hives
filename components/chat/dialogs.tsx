@@ -6,13 +6,14 @@
  * (services/classGroupService) — these only offer what it would allow.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Switch, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { Ionicons } from '@expo/vector-icons';
 import * as chatApi from '@/api/chat.api';
 import { unwrap } from '@/components/ui/kit';
 import { Sheet, SheetItem, SearchField, Chips, Btn, Avatar, chatAvatarKind } from './parts';
 import { C, ROLE_LABEL, chatName, isGroup, lastSeen, personLine, errText } from './format';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 type Ion = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -64,7 +65,7 @@ function PickRow({ c, on, check, locked, right, onPress }: {
 }
 
 const Loading = ({ text = 'Loading…' }: { text?: string }) => (
-  <View style={s.blank}><ActivityIndicator color={C.brand} /><Text style={s.blankText}>{text}</Text></View>
+  <SkelLoader label={text} />
 );
 const Blank = ({ title, text }: { title?: string; text: string }) => (
   <View style={s.blank}>{!!title && <Text style={s.blankTitle}>{title}</Text>}<Text style={s.blankText}>{text}</Text></View>

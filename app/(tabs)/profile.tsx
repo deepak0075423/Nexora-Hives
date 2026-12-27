@@ -13,6 +13,7 @@ import { logout } from '@/api/auth.api';
 import { getProfile } from '@/api/profile.api';
 import { FormModal } from '@/components/ui/kit';
 import { useModules } from '@/hooks/useModules';
+import { unsentCount } from '@/offline';
 import { experienceText } from '@/utils/validators';
 
 interface ProfileData {
@@ -165,19 +166,25 @@ export default function ProfileScreen() {
 
   // Alert.alert uses window.confirm on web which can silently fail in some browsers.
   // On web skip the dialog and sign out directly; on native show a confirmation.
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
     if (Platform.OS === 'web') {
       performLogout();
       return;
     }
+    // Changes saved offline that the server has not had yet: said before
+    // signing out, not after. They are not lost either way.
+    const unsent = user?._id ? await unsentCount(user._id).catch(() => 0) : 0;
     Alert.alert(
-      'Sign Out', 'Are you sure you want to sign out?',
+      'Sign Out',
+      unsent
+        ? `${unsent} change${unsent === 1 ? '' : 's'} you saved offline ${unsent === 1 ? 'has' : 'have'} not been sent yet. ${unsent === 1 ? 'It stays' : 'They stay'} on this device and ${unsent === 1 ? 'is' : 'are'} sent when you sign in again.\n\nSign out anyway?`
+        : 'Are you sure you want to sign out?',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign Out', style: 'destructive', onPress: performLogout },
       ],
     );
-  }, [performLogout]);
+  }, [performLogout, user?._id]);
 
   const role     = user?.role ?? '';
   const initials = (data?.user?.name ?? user?.name ?? 'U')
@@ -273,6 +280,7 @@ export default function ProfileScreen() {
             <MenuItem icon="lock-closed-outline"  label="Change Password" onPress={() => router.push('/modules/change-password' as any)} />
             <MenuItem icon="people-circle-outline" label="Switch Account" onPress={() => setShowSwitch(true)} />
             <MenuItem icon="keypad-outline"       label="App Lock"        onPress={() => router.push('/modules/app-lock' as any)} />
+            <MenuItem icon="cloud-done-outline"   label="Offline & Sync"  onPress={() => router.push('/modules/sync' as any)} />
             <MenuItem icon="notifications-outline" label="Notifications"  onPress={() => router.push('/modules/alerts' as any)} last />
           </Block>
 
@@ -363,7 +371,8 @@ export default function ProfileScreen() {
                 const ok = await switchAccount(acc._id);
                 setSwitching('');
                 setShowSwitch(false);
-                if (!ok) Alert.alert('Session expired', 'That account needs to sign in again with its password.');
+                if (ok === 'offline') Alert.alert('You are offline', 'Switching account needs a connection. Nothing was changed — try again when you are back online.');
+                else if (!ok) Alert.alert('Session expired', 'That account needs to sign in again with its password.');
               }}
               activeOpacity={0.7}
             >

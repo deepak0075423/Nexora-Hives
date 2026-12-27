@@ -14,8 +14,17 @@
  * sections come after the teacher's own); each mark shows who saved it and
  * when. An older late / half-day mark still shows, counts as attended, and is
  * only replaced when the teacher picks P or A.
+ *
+ * Dec 27 2026 — the register works without a connection (as on the web):
+ *   - a register opened before still opens offline; a day that was never
+ *     opened is built from the class list this device kept, and says so;
+ *   - a save made offline is kept on this device and sent when the server is
+ *     back. The screen says "saved on this device — not sent yet", never
+ *     "saved", and each such mark carries a "not sent yet" note;
+ *   - if someone else marked the same students meanwhile, nothing of theirs is
+ *     overwritten: the teacher sees both versions and chooses.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity} from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +34,10 @@ import {
   MonthGrid, MonthNav, Legend, StatusPill, addMonths, fmtDay, longDay, monthLabel, todayKey, plural, errText, fmtStamp, fmtClock,
   useHeldHeight,
 } from '../parts';
+import useOffline, { useSyncEvents } from '@/offline/useOffline';
+import { outbox } from '@/offline';
+import { keepTheirs, registerBase } from '@/offline/core/registry.js';
+import ConflictSheet from '@/components/offline/ConflictSheet';
 
 const unwrap = (res: any) => res?.data ?? res;
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '0%');
@@ -43,7 +56,7 @@ const markedWhen = (iso: string | undefined, day: string) => {
 
 export default function MarkTab({ initialSection = '', initialDate = '', refreshKey, onBlocked, flash }: {
   initialSection?: string; initialDate?: string; refreshKey: number; onBlocked: (e: any) => boolean;
-  flash: { good: (t: string) => void; bad: (t: string) => void };
+  flash: { good: (t: string) => void; bad: (t: string) => void; note?: (t: string) => void };
 }) {
   const today = todayKey();
   const [section, setSection] = useState(initialSection);
@@ -60,6 +73,26 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
   const [calMonth, setCalMonth] = useState(today.slice(0, 7));
   const [cal, setCal] = useState<any>(null);
   const [recent, setRecent] = useState<any[]>([]);
+  // Why the register could not be read (nothing to show for it at all).
+  const [failed, setFailed] = useState('');
+
+  // Offline: marks saved on this device and not sent yet. The register read
+  // carries them (`reg.pending`, and `pending: true` on each such mark).
+  const net = useOffline();
+  const waiting = reg?.pending ? net.ops.find((o) => o.id === reg.pending.operationId) || null : null;
+  // How a waiting mark stands: from the queue itself while the change is still in it (that is the present),
+  // else as the register read had it.
+  const waitingAs = (r: any) => (waiting && r?.operationId === waiting.id ? waiting.status : r?.pendingStatus);
+  const [clash, setClash] = useState<{ conflicts: any[]; body?: any; op?: any } | null>(null);   // two versions to choose between
+  const [settling, setSettling] = useState('');
+  // A waiting register was sent, refused or overtaken: show the register as it now stands.
+  useSyncEvents((e) => { if (e.op?.type === 'attendance.mark') setVersion((v) => v + 1); }, []);
+  // Back online: what is on screen may be the copy this device kept — read it again.
+  const wasOnline = useRef(net.online);
+  useEffect(() => {
+    if (net.online && !wasOnline.current) setVersion((v) => v + 1);
+    wasOnline.current = net.online;
+  }, [net.online]);
 
   useEffect(() => {
     let live = true;
@@ -69,11 +102,17 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
         if (!live) return;
         const d = unwrap(res);
         setReg(d);
+        setFailed('');
         if (d?.refused) flash.bad(d.refused);
         if (d?.section?._id && String(d.section._id) !== section) setSection(String(d.section._id));
         if (d?.subject?._id && String(d.subject._id) !== subject) setSubject(String(d.subject._id));
       })
-      .catch((e) => { if (live && !onBlocked(e)) flash.bad(errText(e)); })
+      .catch((e) => {
+        if (!live || onBlocked(e)) return;
+        // A register that could not be read is not "no register": what was on screen (another day's) goes.
+        setReg(null);
+        setFailed(errText(e));
+      })
       .finally(() => live && setLoading(false));
     return () => { live = false; };
   }, [section, subject, date, version, refreshKey]);
@@ -137,22 +176,73 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
     });
   };
 
+  /** Send (or, offline, keep) a set of marks. `force`: the teacher saw the other version and chose theirs. */
+  const send = async (body: any, { force = false } = {}) => {
+    const res: any = await teacherApi.markAttendance(body, { base: registerBase(reg), label: reg?.section?.label, force });
+    const left = students.filter((s) => !current(s)).length;
+    const n = body.records.length;
+    // Kept on this device, not on the server — the words say exactly that.
+    if (res?.queued) (flash.note || flash.good)(`${plural(n, 'mark')} saved on this device — ${n === 1 ? 'it' : 'they'} will be sent when you are back online`);
+    else flash.good(`${plural(n, 'mark')} saved${left ? ` · ${plural(left, 'student')} still not marked` : ''}`);
+    setVersion((x) => x + 1);
+  };
+
   const save = async () => {
     if (!changes.length) { flash.bad('Nothing new to save'); return; }
     setSaving(true);
+    const body = {
+      date, section, subject: subject || undefined,
+      records: changes.map((s) => ({ studentId: s._id, status: marks[s._id] })),
+    };
     try {
-      await teacherApi.markAttendance({
-        date, section, subject: subject || undefined,
-        records: changes.map((s) => ({ studentId: s._id, status: marks[s._id] })),
-      });
-      const left = students.filter((s) => !current(s)).length;
-      flash.good(`${plural(changes.length, 'mark')} saved${left ? ` · ${plural(left, 'student')} still not marked` : ''}`);
-      setVersion((x) => x + 1);
-    } catch (e) { flash.bad(errText(e)); }
-    finally { setSaving(false); }
+      await send(body);
+    } catch (e: any) {
+      // Someone else marked some of these students after this register was read: nothing was written.
+      if (e?.data?.code === 'SYNC_CONFLICT') setClash({ conflicts: e.data.conflicts || [], body });
+      else flash.bad(errText(e));
+    } finally { setSaving(false); }
   };
 
-  if (loading && !reg) return <Loading />;
+  /** The choice between two versions of the same marks — for a save made now, or one that was waiting. */
+  const settle = async (choice: 'mine' | 'theirs') => {
+    if (!clash) return;
+    setSettling(choice);
+    try {
+      if (clash.op) {
+        if (choice === 'mine') await outbox.resolve(clash.op.id, 'mine'); else await keepTheirs(outbox, clash.op);
+        (flash.note || flash.good)(choice === 'mine' ? 'Your marks will be sent' : 'Their marks are kept');
+        setVersion((v) => v + 1);
+      } else if (choice === 'mine') {
+        await send(clash.body, { force: true });
+      } else {
+        // Theirs stay; whatever else was marked still goes.
+        const theirs = new Set(clash.conflicts.map((c: any) => String(c.studentId)));
+        const rest = clash.body.records.filter((r: any) => !theirs.has(String(r.studentId)));
+        setMarks((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !theirs.has(String(id)))));
+        if (rest.length) await send({ ...clash.body, records: rest }); else setVersion((v) => v + 1);
+      }
+      setClash(null);
+    } catch (e: any) {
+      if (e?.data?.code === 'SYNC_CONFLICT') setClash((c) => (c ? { ...c, conflicts: e.data.conflicts || [] } : c));
+      else flash.bad(errText(e));
+    } finally { setSettling(''); }
+  };
+
+  if (loading && !reg) return <Loading shape="page" label="Loading the register" />;
+
+  // The register could not be read, and this device has nothing kept for it.
+  if (!reg && failed) {
+    return (
+      <Card>
+        <Blank icon="cloud-offline-outline" title={net.online ? 'The register could not be loaded' : 'Not available offline'}
+          body={net.online ? failed
+            : 'You are offline. A register opens without a connection once this section has been opened on this device while online.'} />
+        <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 4 }}>
+          <Btn small label="Try again" icon="refresh" onPress={() => setVersion((v) => v + 1)} />
+        </View>
+      </Card>
+    );
+  }
 
   if (!sections.length) {
     return (
@@ -229,6 +319,47 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
       {cover && !reg?.future ? (
         <Callout tone="info" body={`You are taking this register for the first period${windowOf(coverSection?.firstPeriod) ? ` (${windowOf(coverSection?.firstPeriod)})` : ''}. The class teacher and vice class teacher are told when you save, and each mark keeps your name and the time.`} />
       ) : null}
+      {reg?.offlineBuilt && !reg?.future ? (
+        <Callout tone="info" icon="cloud-offline-outline"
+          body={`You are offline, and this day's register has not been opened on this device before — it is shown from the class list saved on ${fmtDay(reg.offlineBuilt.from)}. Marks you save are kept here and checked by the server when they are sent.`} />
+      ) : null}
+      {reg?.pending ? (() => {
+        // The change as the queue holds it this instant; the register read
+        // (which carries a copy of it) follows a moment later.
+        const state = waiting?.status || reg.pending.status;
+        const clashes = (waiting?.conflicts?.length ? waiting.conflicts : reg.pending.conflicts) || [];
+        const refusal = waiting?.lastError || reg.pending.error;
+        const n = (reg.records || []).filter((r: any) => r.pending).length;
+        if (state === 'conflict') {
+          return (
+            <View>
+              <Callout tone="warn" title="Choose which marks to keep"
+                body={`Someone else marked ${plural(clashes.length, 'student')} differently while your marks were waiting to be sent. Nothing of theirs has been changed.`} />
+              <View style={m.calloutActs}>
+                <Btn small kind="primary" label="Choose which to keep" icon="git-compare-outline"
+                  onPress={() => setClash({ conflicts: clashes, op: waiting || { id: reg.pending.operationId } })} />
+              </View>
+            </View>
+          );
+        }
+        if (state === 'failed') {
+          return (
+            <View>
+              <Callout tone="warn" title={`The server did not accept ${plural(n, 'mark')} saved on this device`}
+                body={refusal || 'They are still kept here. Try again, or discard them.'} />
+              <View style={m.calloutActs}>
+                <Btn small kind="primary" label="Try again" icon="refresh" disabled={!net.online} onPress={() => { outbox.retry(reg.pending.operationId); }} />
+                <Btn small label="Discard them" icon="trash-outline" onPress={() => { outbox.discard(reg.pending.operationId, 'by you'); }} />
+              </View>
+            </View>
+          );
+        }
+        return (
+          <Callout tone="info" icon={net.online ? 'cloud-upload-outline' : 'cloud-offline-outline'}
+            title={`${plural(n, 'mark')} not sent yet`}
+            body={`${n === 1 ? 'It is' : 'They are'} saved on this device. ${net.online ? 'Sending now…' : `${n === 1 ? 'It is' : 'They are'} sent by ${n === 1 ? 'itself' : 'themselves'} as soon as you are back online.`}`} />
+        );
+      })() : null}
 
       <Tiles>
         <Tile icon="people-outline" tone="green" value={students.length} label="Total Students" note={!students.length ? undefined : counts.unmarked ? `${counts.unmarked} left` : 'All marked'} noteTone={counts.unmarked ? 'amber' : 'green'} />
@@ -273,10 +404,16 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
                     <Text style={m.muted} numberOfLines={2}>
                       Roll {s.rollNumber || '—'}
                       {dirty ? ' · not saved yet'
+                        : was?.pending ? ` · ${statusOf(was.status).label.toLowerCase()} · ${waitingAs(was) === 'conflict' ? 'needs your choice' : waitingAs(was) === 'failed' ? 'not accepted' : 'not sent yet'}`
                         : was ? ` · ${old ? `marked ${statusOf(was.status).label.toLowerCase()} earlier` : statusOf(was.status).label.toLowerCase()}${was.markedByName ? ` by ${was.markedByName}` : ''}${was.markedAt ? `, ${markedWhen(was.markedAt, date)}` : ''}`
                           : ' · not marked'}
                     </Text>
                   </View>
+                  {was?.pending && !dirty ? (
+                    <Ionicons name={waitingAs(was) === 'failed' || waitingAs(was) === 'conflict' ? 'alert-circle-outline' : 'cloud-offline-outline'} size={17}
+                      color={waitingAs(was) === 'failed' || waitingAs(was) === 'conflict' ? '#B45309' : '#2563EB'}
+                      accessibilityLabel={waitingAs(was) === 'conflict' ? 'Needs your choice' : waitingAs(was) === 'failed' ? 'Not accepted by the server' : 'Not sent yet'} />
+                  ) : null}
                 </View>
                 <View style={m.marks}>
                   {MARKS.map((opt) => {
@@ -296,7 +433,7 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
           })}
           </View>
           <View style={m.saveBar}>
-            <Btn label={changes.length ? `Save ${plural(changes.length, 'change')}` : Object.keys(saved).length ? 'Saved' : 'Save Attendance'} icon="save-outline" kind="primary"
+            <Btn label={changes.length ? `Save ${plural(changes.length, 'change')}` : reg?.pending ? 'Saved on this device' : Object.keys(saved).length ? 'Saved' : 'Save Attendance'} icon="save-outline" kind="primary"
               busy={saving} disabled={locked || !changes.length} onPress={save} />
           </View>
         </Card>
@@ -314,6 +451,10 @@ export default function MarkTab({ initialSection = '', initialDate = '', refresh
           </TouchableOpacity>
         ))}
       </Card>
+
+      <ConflictSheet open={!!clash} onClose={() => setClash(null)} conflicts={clash?.conflicts || []}
+        title={`${reg?.section?.label || 'Register'} · ${fmtDay(date)}`}
+        onMine={() => settle('mine')} onTheirs={() => settle('theirs')} busy={settling} />
     </View>
   );
 }
@@ -335,4 +476,5 @@ const m = StyleSheet.create({
   markText: { fontSize: 13, color: '#334155' },
   saveBar: { padding: 14, borderTopWidth: 1, borderTopColor: '#F1F3F7' },
   recent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
+  calloutActs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -4, marginBottom: 12 },
 });

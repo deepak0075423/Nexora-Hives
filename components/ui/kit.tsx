@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
 import { phoneInputValue } from '@/utils/validators';
 import { type TextKind } from '@/utils/textRules';
+import { SkelLoader, type SkelShape } from '@/components/ui/Skeleton';
 
 // ─── Data helpers ─────────────────────────────────────────────────────────────
 
@@ -85,12 +86,13 @@ export function Badge({ label, tone }: { label?: string; tone?: Tone }) {
 
 // ─── Layout primitives ────────────────────────────────────────────────────────
 
-export function LoaderView() {
-  return (
-    <View style={k.center}>
-      <ActivityIndicator size="large" color={Colors.primary} />
-    </View>
-  );
+/**
+ * A list, a set of cards or a screen that has not loaded yet: its shape, not a
+ * spinner in the middle of nothing (components/ui/Skeleton). `shape` when the
+ * thing on its way is not a list.
+ */
+export function LoaderView({ shape, label }: { shape?: SkelShape; label?: string } = {}) {
+  return <SkelLoader shape={shape} label={label} />;
 }
 
 export function Empty({ icon = 'file-tray-outline', text = 'Nothing here yet' }: { icon?: string; text?: string }) {

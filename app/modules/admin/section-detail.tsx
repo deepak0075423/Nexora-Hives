@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, Alert, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, Alert, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Colors, Spacing } from '@/constants/theme';
 import * as adminApi from '@/api/admin.api';
@@ -7,6 +7,7 @@ import {
   unwrap, LoaderView, Empty, RowItem, FormModal, Input, Select, KV,
   ActionBtn, confirmAsync, SectionTitle, SegTabs,
 } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 export default function AdminSectionDetailScreen() {
   const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
@@ -440,9 +441,7 @@ export default function AdminSectionDetailScreen() {
 
         <View style={{ height: 6 }} />
         {poolLoading ? (
-          <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-            <ActivityIndicator color={Colors.primary} />
-          </View>
+          <SkelLoader label="Loading students" />
         ) : visibleCandidates.length === 0 ? (
           <Empty text={studentQ
             ? 'No students match who are not already in this section'

@@ -62,7 +62,7 @@ function AttemptNotice({ guard, onReset }: { guard: Guard; onReset: () => void }
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn, accounts, switchAccount, removeAccount } = useAuth();
+  const { signIn, accounts, switchAccount, removeAccount, notice } = useAuth();
 
   // Nobody is signed in yet, so brand this screen with the school of the most
   // recently saved account — its logo and name when we have them.
@@ -84,7 +84,9 @@ export default function LoginScreen() {
     setSwitching(accountId);
     const ok = await switchAccount(accountId);
     setSwitching('');
-    if (!ok) setError('That session has expired — please sign in with your password.');
+    // The server could not be asked: that account is still signed in — it opens once there is a connection.
+    if (ok === 'offline') setError('You are offline — that account opens when the connection is back.');
+    else if (!ok) setError('That session has expired — please sign in with your password.');
   };
 
   const handleLogin = async () => {
@@ -155,6 +157,14 @@ export default function LoginScreen() {
           </View>
           <Text style={s.appName}>{brandName}</Text>
         </View>
+
+        {/* The session ended, or the app cannot open offline yet (contexts/AuthContext) */}
+        {!!notice && (
+          <View style={s.noticeBox} accessibilityRole="alert">
+            <Ionicons name="information-circle-outline" size={18} color="#075985" />
+            <Text style={s.noticeText}>{notice}</Text>
+          </View>
+        )}
 
         {/* Saved accounts — quick switch */}
         {accounts.length > 0 && (
@@ -299,6 +309,14 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.danger + '40',
   },
   errorText: { ...Typography.bodySmall, color: Colors.danger, flex: 1, lineHeight: 18 },
+
+  noticeBox: {
+    width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+    backgroundColor: Colors.infoLight, borderRadius: Radius.md,
+    padding: Spacing.md, marginBottom: Spacing.md,
+    borderWidth: 1, borderColor: Colors.info + '55',
+  },
+  noticeText: { ...Typography.bodySmall, color: '#075985', flex: 1, lineHeight: 19 },
 
   guardBox: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 10,

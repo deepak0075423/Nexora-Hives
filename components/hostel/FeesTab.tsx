@@ -8,6 +8,7 @@ import { Colors, Spacing, Radius, Typography } from '@/constants/theme';
 import {
   unwrap, Empty, Badge, Card, KV, SectionTitle, RowItem, StatRow, StatTile, FormModal, fmtDate, fmtDateTime, fmtMoney,
 } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const label = (v?: string) => String(v ?? '').replace(/_/g, ' ');
 const MODE: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer', cheque: 'Cheque', online: 'Online' };
@@ -127,7 +128,7 @@ export function DocumentSheet({ doc, onClose }: { doc: any; onClose: () => void 
   const L = doc?.labels || {};
   return (
     <FormModal visible={!!doc} title={L.doc || 'Receipt'} onClose={onClose}>
-      {doc?.loading ? <ActivityIndicator style={{ marginVertical: Spacing.xl }} color={Colors.primary} /> : doc ? (
+      {doc?.loading ? <SkelLoader shape="detail" label="Loading the receipt" /> : doc ? (
         <View>
           {doc.school?.name ? <Text style={s.docSchool}>{doc.school.name}</Text> : null}
           <Text style={s.docTitle}>{doc.title}</Text>
@@ -189,7 +190,7 @@ export default function HostelFeesTab({ student, onChanged }: { student?: string
     catch (err: any) { setDoc(null); alert(err?.message ?? 'Could not open the document'); }
   };
 
-  if (data === undefined) return <ActivityIndicator style={{ marginVertical: Spacing.xl }} color={Colors.primary} />;
+  if (data === undefined) return <SkelLoader shape="page" label="Loading hostel fees" />;
   if (!data) return <Empty icon="card-outline" text="The hostel fees could not be loaded" />;
 
   return (

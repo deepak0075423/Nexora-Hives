@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet, ActivityIndicator, Image,
+  View, Text, ScrollView, RefreshControl, TouchableOpacity, StyleSheet, Image,
 } from 'react-native';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,7 @@ import {
   unwrap, LoaderView, Empty, Badge, SearchBar, Select, StatTile, StatRow, fmtDate,
   MODULE_BLOCKED_CODES,
 } from '@/components/ui/kit';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 // One screen for two audiences. A school admin (and a teacher whose designation
 // grants administrative access) additionally sees the dashboard counters; every
@@ -280,7 +281,7 @@ export default function EmployeeDirectoryScreen() {
             <TouchableOpacity style={s.retry} onPress={loadList}><Text style={s.retryText}>Try again</Text></TouchableOpacity>
           </View>
         ) : listBusy && employees.length === 0 ? (
-          <View style={{ paddingVertical: 40 }}><ActivityIndicator color={Colors.primary} /></View>
+          <SkelLoader />
         ) : employees.length === 0 ? (
           <Empty
             icon={term || activeCount ? 'search-outline' : 'people-outline'}

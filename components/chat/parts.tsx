@@ -20,6 +20,7 @@ import {
 } from './format';
 // Chat attachments are private (Dec 2026): a picture is asked for with the reader's file token.
 import { privateImage } from '@/utils/fileAccess';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 type Ion = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -542,7 +543,7 @@ export function MessageList({
       <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={st.thread} onScroll={onScroll} scrollEventThrottle={64}
         keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={{ minIndexForVisible: 1 }}>
         {loading ? (
-          <View style={st.center}><ActivityIndicator color={C.brand} /></View>
+          <SkelLoader label="Loading messages" />
         ) : error && !items.length ? (
           <View style={st.center}>
             <Text style={st.centerText}>{error}</Text>

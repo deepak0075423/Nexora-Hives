@@ -13,6 +13,7 @@ import {
 } from '@/utils/notificationLink';
 import NotificationBanner from '@/components/NotificationBanner';
 import LockScreen from '@/components/LockScreen';
+import OfflinePill from '@/components/offline/OfflinePill';
 import storage from '@/utils/storage';
 import { onViewYearChange, resetViewYear } from '@/utils/yearView';
 
@@ -248,6 +249,9 @@ export default function RootLayout() {
           {/* Sits above every screen so a notification arriving mid-task can be
               followed without hunting for the tab. */}
           <NotificationBanner />
+          {/* Offline, changes waiting to be sent, changes that need the person —
+              said over every screen, and only while there is something to say. */}
+          <OfflinePill />
           <StatusBar style="auto" />
         </LockGate>
       </NotificationProvider>

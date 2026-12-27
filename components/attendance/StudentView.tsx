@@ -21,6 +21,7 @@ import {
   addMonths, dateOf, fmtDay, fmtStamp, longDay, monthLabel, todayKey, firstName, num, errText, MON,
   type Picked,
 } from './parts';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const LABEL: Record<string, string> = { present: 'Present', absent: 'Absent', late: 'Late', 'half-day': 'Half-Day', unmarked: 'Not marked' };
 const share = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '0%');
@@ -463,7 +464,7 @@ export function RequestsBody({ requests, who, name, loading, onReply, onCancel, 
           { value: 'approved', label: `Approved (${count('approved')})` }, { value: 'rejected', label: `Rejected (${count('rejected')})` },
         ]} />
       </View>
-      {loading && !requests.length ? <ActivityIndicator color={BRAND} style={{ marginVertical: 30 }} />
+      {loading && !requests.length ? <SkelLoader label="Loading correction requests" />
         : list.length === 0 ? <Card><Blank icon="document-text-outline" title={requests.length ? 'Nothing with that status' : 'No correction requests'} body={requests.length ? 'Try another filter.' : emptyBody} /></Card>
         : list.map((r) => {
           const card = <RequestCard key={r._id} request={r} who={who} name={name} onReply={onReply} onCancel={onCancel} onError={onError} />;

@@ -9,6 +9,7 @@ import { unwrap, LoaderView, Empty, SearchBar, Select, FAB, MODULE_BLOCKED_CODES
 import { Meter, MiniColumns } from '@/components/ui/viz';
 import { ExamRow, Pill, fmtExamDay, fmtClock, STAGES } from '@/components/exams/parts';
 import ExamForm from '@/components/exams/ExamForm';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 /**
  * School admin → Aptitude Exams.
@@ -272,7 +273,7 @@ export default function AdminExamsScreen() {
           );
         })}
 
-        {listLoading && <ActivityIndicator style={{ marginVertical: 12 }} color={Colors.primary} />}
+        {listLoading && (rows.length ? <ActivityIndicator style={{ marginVertical: 12 }} color={Colors.primary} /> : <SkelLoader label="Loading exams" />)}
         {!listLoading && rows.length < total && (
           <TouchableOpacity style={s.more} onPress={() => loadList(page + 1)}>
             <Text style={s.moreText}>Show more · {total - rows.length} left</Text>

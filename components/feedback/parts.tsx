@@ -24,6 +24,7 @@ import type { TextKind } from '@/utils/textRules';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BASE_URL } from '@/api/axios';
+import { SkelLoader, type SkelShape } from '@/components/ui/Skeleton';
 import { Colors, Radius } from '@/constants/theme';
 import { MODULE_BLOCKED_CODES, unwrap } from '@/components/ui/kit';
 
@@ -193,9 +194,8 @@ export function Page({ children, refreshing, onRefresh }: {
   );
 }
 
-export const Loading = () => (
-  <View style={s.loading}><ActivityIndicator size="large" color={BRAND} /></View>
-);
+/** What is on its way, as its shape (components/ui/Skeleton) — not a spinner in the middle of an empty screen. */
+export const Loading = ({ shape, label }: { shape?: SkelShape; label?: string } = {}) => <SkelLoader shape={shape} label={label} />;
 
 /** The module's section rail — the web's tab rail, scrolled sideways on a phone. */
 export function Rail({ tabs, value, onChange }: {

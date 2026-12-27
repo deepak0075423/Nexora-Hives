@@ -23,6 +23,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { BASE_URL } from '@/api/axios';
+import { SkelLoader, type SkelShape } from '@/components/ui/Skeleton';
 import { withFileToken, openUpload } from '@/utils/fileAccess';
 
 export const BRAND = '#4F46E5';
@@ -354,7 +355,8 @@ export function Blank({ icon, title, body }: { icon: any; title: string; body?: 
   );
 }
 
-export const Loading = () => <View style={{ paddingVertical: 40 }}><ActivityIndicator size="large" color={BRAND} /></View>;
+/** What is on its way, as its shape (components/ui/Skeleton): a list by default, `shape="page"` for a whole tab. */
+export const Loading = ({ shape, label }: { shape?: SkelShape; label?: string } = {}) => <SkelLoader shape={shape} label={label} />;
 
 // ── The month ────────────────────────────────────────────────────────────────
 
@@ -883,23 +885,37 @@ export function Sheet({ visible, icon = 'create-outline', title, subtitle, onClo
 }
 
 /** A short message that clears itself — Alert.alert does nothing on the web build. */
+/**
+ * `good` — the server has it. `bad` — it did not work. `note` — neither: kept
+ * on this device and not sent yet (offline). It is never shown as a success,
+ * and stays up longer, because it is the line that says the server has NOT
+ * had the change.
+ */
+const FLASH = {
+  good: { icon: 'checkmark-circle', mark: '#15803D', fg: '#14532D' },
+  bad:  { icon: 'alert-circle', mark: '#B91C1C', fg: '#7F1D1D' },
+  note: { icon: 'cloud-offline-outline', mark: '#1D4ED8', fg: '#1E3A8A' },
+} as const;
+
 export function useFlash() {
-  const [flash, setFlash] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const [flash, setFlash] = useState<{ tone: 'good' | 'bad' | 'note'; text: string } | null>(null);
   useEffect(() => {
     if (!flash) return undefined;
-    const t = setTimeout(() => setFlash(null), 3200);
+    const t = setTimeout(() => setFlash(null), flash.tone === 'note' ? 6500 : 3200);
     return () => clearTimeout(t);
   }, [flash]);
-  const node = flash ? (
-    <View style={[s.flash, flash.tone === 'good' ? s.flashGood : s.flashBad]} accessibilityLiveRegion="polite">
-      <Ionicons name={flash.tone === 'good' ? 'checkmark-circle' : 'alert-circle'} size={17} color={flash.tone === 'good' ? '#15803D' : '#B91C1C'} />
-      <Text style={[s.flashText, { color: flash.tone === 'good' ? '#14532D' : '#7F1D1D' }]}>{flash.text}</Text>
+  const look = flash ? FLASH[flash.tone] : null;
+  const node = flash && look ? (
+    <View style={[s.flash, flash.tone === 'good' ? s.flashGood : flash.tone === 'note' ? s.flashNote : s.flashBad]} accessibilityLiveRegion="polite">
+      <Ionicons name={look.icon} size={17} color={look.mark} />
+      <Text style={[s.flashText, { color: look.fg }]}>{flash.text}</Text>
     </View>
   ) : null;
   return {
     node,
     good: (text: string) => setFlash({ tone: 'good', text }),
     bad: (text: string) => setFlash({ tone: 'bad', text }),
+    note: (text: string) => setFlash({ tone: 'note', text }),
   };
 }
 
@@ -1051,6 +1067,7 @@ const s = StyleSheet.create({
   flash: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, borderRadius: 10, borderWidth: 1, marginBottom: 12 },
   flashGood: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
   flashBad: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  flashNote: { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
   flashText: { flex: 1, fontSize: 13, fontWeight: '600' },
 });
 

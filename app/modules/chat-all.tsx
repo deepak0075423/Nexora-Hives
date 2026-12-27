@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { unwrap } from '@/components/ui/kit';
 import { Avatar, SearchField, Tabs, Chips, Btn, Notice, MessageList, type MsgActions } from '@/components/chat/parts';
 import { HistorySheet } from '@/components/chat/dialogs';
 import { C, ROLE_LABEL, listTime, shortName, backendRole, errText } from '@/components/chat/format';
+import { SkelLoader } from '@/components/ui/Skeleton';
 
 const ROLES: [string, string][] = [['', 'Everyone'], ['teacher', 'Teachers'], ['student', 'Students'], ['parent', 'Parents'], ['school_admin', 'Admins']];
 const personLine = (p: any) => {
@@ -91,7 +92,7 @@ function People() {
         <View style={{ height: 10 }} />
         <Chips options={chips} value={role} onChange={setRole} />
         <View style={{ marginTop: 8 }}>
-          {state.loading && !state.rows.length ? <ActivityIndicator style={{ marginTop: 30 }} color={C.brand} />
+          {state.loading && !state.rows.length ? <SkelLoader label="Loading people" />
             : !state.rows.length ? <Text style={s.empty}>{q ? `No one matches “${q}”.` : 'Nobody has chatted yet.'}</Text>
               : state.rows.map((p) => (
                 <TouchableOpacity key={p._id} style={s.row} onPress={() => router.push({ pathname: '/modules/chat-all', params: { u: p._id } } as any)} accessibilityLabel={p.name}>
@@ -143,7 +144,7 @@ function PersonChats({ userId }: { userId: string }) {
     return (
       <>
         <Stack.Screen options={{ title: 'Conversations' }} />
-        <View style={s.center}>{error ? <Text style={s.centerText}>{error}</Text> : <ActivityIndicator color={C.brand} />}</View>
+        {error ? <View style={s.center}><Text style={s.centerText}>{error}</Text></View> : <SkelLoader label="Loading conversations" />}
       </>
     );
   }
