@@ -176,8 +176,10 @@ export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
           {day.source === 'regularized' ? <Text style={[x.muted, { marginTop: 8 }]}>Recorded by a regularization{day.remarks ? ` — ${day.remarks}` : ''}.</Text> : null}
           {day.status === 'holiday' && day.label ? <Text style={[x.muted, { marginTop: 8 }]}>{day.label}</Text> : null}
           <View style={{ marginTop: 12 }}>
-            <Btn label="Request Regularization" icon="document-text-outline" kind="soft"
-              onPress={() => setAsking(canRegularize(day) ? day.key : '')} />
+            {day.openRequest ? <Callout tone="warn" icon="time-outline" body={HELD_NOTE} /> : (
+              <Btn label="Request Regularization" icon="document-text-outline" kind="soft"
+                onPress={() => setAsking(canRegularize(day) ? day.key : '')} />
+            )}
           </View>
         </Card>
       ) : null}
@@ -240,6 +242,13 @@ export default function MineTab({ refreshKey, onBlocked, flash, scrollRef }: {
   );
 }
 
+/**
+ * One open request a day (Dec 28 2026): a day whose request is still waiting
+ * for the office carries it (`openRequest`, from the server) and takes no new
+ * one until that is approved or rejected — the server holds the same line.
+ */
+const HELD_NOTE = 'A request for this day is waiting for approval. You can send a new one once it is approved or rejected.';
+
 const OFF_LABEL: Record<string, string> = { leave: 'Leave', 'half-day': 'Half-day leave', holiday: 'Holiday', weekend: 'A weekly off' };
 const statusLabel = (k: string) => ({ present: 'Present', absent: 'Absent', leave: 'Leave', 'half-day': 'Half-Day' } as any)[k] || k;
 
@@ -250,6 +259,7 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
   const [loadingDay, setLoadingDay] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
+  const [reread, setReread] = useState(0);   // read the day again: the server said it is held
 
   useEffect(() => { if (visible) { setForm({ date, checkIn: '', checkOut: '', reason: '' }); setProblem(''); } }, [visible, date]);
   useEffect(() => {
@@ -263,10 +273,12 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
       setForm((f) => ({ ...f, checkIn: d?.checkIn || '', checkOut: d?.checkOut || '' }));
     }).catch(() => live && setDay(null)).finally(() => live && setLoadingDay(false));
     return () => { live = false; };
-  }, [visible, form.date]);
+  }, [visible, form.date, reread]);
 
   // Leave is settled under Leave; every other past day can be asked about —
-  // on a holiday or weekly off the times are recorded as time worked (Dec 2026).
+  // on a holiday or weekly off the times are recorded as time worked (Dec 2026) —
+  // unless the day's last request is still waiting for the office.
+  const held = !!day?.openRequest;
   const blocked = day && ['leave', 'half-day'].includes(day.status);
   const offDay  = day && ['holiday', 'weekend'].includes(day.status);
   const recorded = day && (day.checkIn || day.checkOut)
@@ -277,6 +289,7 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
     const checkOut = pad5(form.checkOut.trim());
     if (!form.date) return setProblem('Pick the day');
     if (blocked) return setProblem('A leave day is settled under Leave, not here');
+    if (held) return setProblem(HELD_NOTE);
     if (!checkIn || !checkOut) return setProblem('Enter both the clock-in and the clock-out time');
     if (!HMM.test(checkIn) || !HMM.test(checkOut)) return setProblem('Times are HH:MM, 24-hour — e.g. 08:05 or 15:30');
     if (minutesOf(checkOut) <= minutesOf(checkIn)) return setProblem(`The clock-out must be later than the clock-in (${fmtClock(checkIn)})`);
@@ -286,7 +299,11 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
     if (!form.reason.trim()) return setProblem('Give a reason');
     setSaving(true);
     try { await teacherApi.submitRegularization({ ...form, checkIn, checkOut, reason: form.reason.trim() }); onSaved(); }
-    catch (e) { setProblem(errText(e)); }
+    catch (e: any) {
+      // Refused because the day is held (sent from another device, or a moment
+      // ago): the day is read again and the sheet shows it as it now is.
+      if (e?.status === 409) { setProblem(''); setReread((n) => n + 1); } else setProblem(errText(e));
+    }
     finally { setSaving(false); }
   };
 
@@ -294,12 +311,15 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
     <Sheet visible={visible} icon="document-text-outline" title="Request Regularization"
       subtitle="Your recorded punches are filled in — correct the time that is wrong or add the one you missed. The school office approves it."
       onClose={onClose} busy={saving}
-      footer={<><Btn flex label="Cancel" onPress={onClose} disabled={saving} /><Btn flex kind="primary" label="Send for approval" busy={saving} disabled={!!blocked} onPress={submit} /></>}>
+      footer={<><Btn flex label="Cancel" onPress={onClose} disabled={saving} /><Btn flex kind="primary" label="Send for approval" busy={saving} disabled={!!blocked || held} onPress={submit} /></>}>
       {problem ? <Callout tone="red" body={problem} /> : null}
       <Field label="Date" required hint={form.date ? longDay(form.date) : undefined}>
         <DayPicker value={form.date} onChange={(k) => setForm((f) => ({ ...f, date: k }))} max={addDays(todayKey(), -1)} />
       </Field>
-      {form.date ? (loadingDay ? <ActivityIndicator color={BRAND} style={{ marginBottom: 12 }} /> : day ? (
+      {form.date ? (loadingDay ? <ActivityIndicator color={BRAND} style={{ marginBottom: 12 }} /> : held ? (
+        <Callout tone="warn" icon="time-outline" title={`${fmtDay(form.date)} already has a request waiting for approval`}
+          body="You can send a new one once it is approved or rejected." />
+      ) : day ? (
         <Callout tone={blocked ? 'warn' : 'info'} body={
           day.status === 'present' ? recorded.trim()
             : day.status === 'absent' ? 'No punches recorded — this day currently counts as absent.'
@@ -307,6 +327,8 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
             : blocked ? `${OFF_LABEL[day.status]}${day.label ? ` (${day.label})` : ''} — a leave day is settled under Leave, not here.`
             : 'Nothing is owed on this day.'} />
       ) : null) : null}
+      {/* Nothing to fill in for a day that takes no new request. */}
+      {held ? null : <>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Field label="Clock-in (HH:MM)" required><Box text="time" value={form.checkIn} onChange={(v) => setForm((f) => ({ ...f, checkIn: v }))} placeholder="08:05" keyboardType="numbers-and-punctuation" maxLength={5} label="Clock-in time" /></Field>
@@ -318,6 +340,7 @@ function RegularizeSheet({ visible, date, onClose, onSaved }: { visible: boolean
       <Field label="Reason" required>
         <Box value={form.reason} onChange={(v) => setForm((f) => ({ ...f, reason: v }))} multiline placeholder="e.g. Was in school but forgot to clock in" label="Reason" />
       </Field>
+      </>}
     </Sheet>
   );
 }

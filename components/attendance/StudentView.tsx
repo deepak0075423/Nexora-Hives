@@ -133,7 +133,15 @@ export function DayCard({ data, dayKey, who, onRequest }: { data: any; dayKey: s
         <Text style={v.muted}>Nothing to show for this day yet.</Text>
       )}
       <DayHistory steps={day.history} who={who} />
-      {who === 'student' && marked ? (
+      {/* One open request a day (Dec 28 2026): while it waits for the teacher the
+          day says so and offers no second one — the server holds the same line. */}
+      {day.openRequest ? (
+        <View style={{ marginTop: 12 }}>
+          <Callout tone="warn" icon="time-outline" body={who === 'student'
+            ? 'Your correction request for this day is waiting for review. You can send a new one once it is approved or rejected, or after you cancel it under My Requests.'
+            : `${firstName(data?.student?.name)}'s correction request for this day is waiting for the teacher's review.`} />
+        </View>
+      ) : who === 'student' && marked ? (
         <View style={{ marginTop: 12 }}>
           <Btn label="Request Correction" icon="create-outline" kind="soft" disabled={!canAsk} onPress={() => onRequest?.(dayKey)} />
           {!canAsk ? <Text style={[v.muted, { marginTop: 6, textAlign: 'center' }]}>Corrections can be asked for within the last month.</Text> : null}
@@ -512,6 +520,7 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [tried, setTried] = useState(false);
+  const [reread, setReread] = useState(0);   // read the day again: the server said it is held
 
   useEffect(() => {
     if (!visible) return;
@@ -526,19 +535,24 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
       if (!live) return;
       const d = res?.data ?? res;
       setInfo(d);
-      const first = (d?.registers || []).find((g: any) => !g.pending);
+      // A day whose request is still open offers no register to pick.
+      const first = d?.open ? null : (d?.registers || []).find((g: any) => !g.pending);
       setRegister(first ? String(first.attendance) : '');
       setMark('');
     }).catch(() => live && setInfo(null)).finally(() => live && setLoadingDay(false));
     return () => { live = false; };
-  }, [visible, day]);
+  }, [visible, day, reread]);
 
   const registers: any[] = info?.registers || [];
-  const chosen = registers.find((g) => String(g.attendance) === register);
+  // One open request a day: until the teacher settles it (or the student
+  // cancels it) the day takes no new one.
+  const held = !!info?.open;
+  const chosen = held ? undefined : registers.find((g) => String(g.attendance) === register);
 
   const go = async () => {
     setProblem('');
     if (!day) return setProblem('Pick the day');
+    if (held) return setProblem('This day already has a request waiting for review');
     if (!chosen) return setProblem(registers.length ? 'Choose which register to correct' : 'No attendance was taken on that day');
     if (!mark) return setProblem('Choose what the mark should be');
     if (!reason.trim()) return setProblem('Say why the mark is wrong');
@@ -552,7 +566,11 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
     appendFiles(body, files);
     setBusy(true);
     try { await studentApi.submitCorrection(body); onSaved(); }
-    catch (e) { setProblem(errText(e)); }
+    catch (e: any) {
+      // Refused because the day is held (sent from another device, or a moment
+      // ago): the day is read again and the sheet shows it as it now is.
+      if (e?.status === 409) { setProblem(''); setReread((n) => n + 1); } else setProblem(errText(e));
+    }
     finally { setBusy(false); }
   };
 
@@ -560,7 +578,7 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
     <Sheet visible={visible} icon="create-outline" title="Request Correction" subtitle="Your class teacher reviews it" onClose={onClose} busy={busy}
       footer={<>
         <Btn label="Cancel" flex onPress={onClose} disabled={busy} />
-        <Btn label="Send Request" kind="primary" flex busy={busy} disabled={!chosen || !files.length} onPress={go} />
+        <Btn label="Send Request" kind="primary" flex busy={busy} disabled={held || !chosen || !files.length} onPress={go} />
       </>}>
       {problem ? <Callout tone="red" body={problem} /> : null}
       <Field label="Day" required hint={day ? `${longDay(day)} · within the last month` : 'Within the last month'}>
@@ -569,13 +587,18 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
       {day ? (loadingDay ? <ActivityIndicator color={BRAND} style={{ marginVertical: 12 }} /> : !registers.length ? (
         <Callout tone="warn" body={`No attendance was taken on ${fmtDay(day)}.`} />
       ) : (
+        <>
+        {held ? (
+          <Callout tone="warn" icon="time-outline" title={`${fmtDay(day)} already has a request waiting for review`}
+            body="You can send a new one once it is approved or rejected, or after you cancel it under My Requests." />
+        ) : null}
         <Field label={registers.length > 1 ? 'Which register' : 'Currently marked'} required>
           {registers.map((g) => {
-            const on = String(g.attendance) === register;
+            const on = !held && String(g.attendance) === register;
             return (
-              <TouchableOpacity key={g.attendance} disabled={g.pending} onPress={() => { setRegister(String(g.attendance)); setMark(''); }}
+              <TouchableOpacity key={g.attendance} disabled={held || g.pending} onPress={() => { setRegister(String(g.attendance)); setMark(''); }}
                 accessibilityRole="radio" accessibilityState={{ selected: on }}
-                style={[v.register, on && v.registerOn, g.pending && { opacity: 0.55 }]}>
+                style={[v.register, on && v.registerOn, (held || g.pending) && { opacity: 0.55 }]}>
                 <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={18} color={on ? BRAND : '#94A3B8'} />
                 <Text style={v.registerName}>{g.subject?.name || 'Day register'}</Text>
                 {g.pending ? <Text style={[v.muted, { color: '#92400E' }]}>Request pending</Text> : <StatusPill status={g.status || 'unmarked'} small />}
@@ -583,12 +606,15 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
             );
           })}
         </Field>
+        </>
       )) : null}
       {chosen ? (
         <Field label="It should be" required>
           <MarkPick value={mark} onChange={setMark} options={MARKS.filter((m) => m !== chosen.status)} />
         </Field>
       ) : null}
+      {/* Nothing to fill in for a day that takes no new request. */}
+      {held ? null : <>
       <Field label="Reason" required>
         <Box value={reason} onChange={setReason} multiline placeholder="e.g. I was in school for the whole day — marked absent by mistake" label="Reason" />
       </Field>
@@ -596,6 +622,7 @@ export function CorrectionSheet({ visible, date, minDate, onClose, onSaved }: {
         <FilePick files={files} onFiles={(f) => { setFiles(f); if (f.length) setProblem(''); }} onError={setProblem}
           label="Attach a supporting document" invalid={tried && !files.length} />
       </Field>
+      </>}
     </Sheet>
   );
 }
