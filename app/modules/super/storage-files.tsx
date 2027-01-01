@@ -294,7 +294,7 @@ export default function StorageFilesScreen() {
             </Facts>
             <Group>Where it is</Group>
             <Facts>
-              <Fact k="Kept in" v={viewing.where === 'zata' ? 'Zata' : 'This server'} />
+              <Fact k="Kept in" v={viewing.where === 'zata' ? (viewing.earlier ? `Zata — the earlier bucket ${viewing.bucket}` : 'Zata') : 'This server'} />
               <Fact k="Path" v={<Text style={[st.path, mono]} selectable>{viewing.path}</Text>} />
               <Fact k="Address in the app" v={<Text style={[st.path, mono]} selectable>{viewing.address}</Text>} />
             </Facts>

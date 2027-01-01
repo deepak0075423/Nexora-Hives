@@ -96,7 +96,10 @@ export const TONES: Record<Tone, { tile: string; line: string; icon: string; fg:
 const pad = (n: number) => String(n).padStart(2, '0');
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// A week runs Monday to Sunday in every calendar the app draws (Jan 2027): the
+// column heads, and how far a date sits from its week's Monday.
+export const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const mondayLead = (d: Date) => (d.getDay() + 6) % 7;
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -375,7 +378,7 @@ export const CODE: Record<string, string> = {
 export function MonthGrid({ days, selected, onSelect, loading }: {
   days: GridDay[]; selected?: string; onSelect?: (key: string) => void; loading?: boolean;
 }) {
-  const lead = days.length ? dateOf(days[0].key).getDay() : 0;
+  const lead = days.length ? mondayLead(dateOf(days[0].key)) : 0;
   const today = todayKey();
   const cells: (GridDay | null)[] = [...Array(lead).fill(null), ...days];
   while (cells.length % 7) cells.push(null);
@@ -464,7 +467,7 @@ export function DayPicker({ value, onChange, min, max }: { value: string; onChan
   const [y, m] = ym.split('-').map(Number);
   const count = new Date(y, m, 0).getDate();
   const days: GridDay[] = Array.from({ length: count }, (_, i) => ({ key: `${ym}-${pad(i + 1)}` }));
-  const lead = dateOf(`${ym}-01`).getDay();
+  const lead = mondayLead(dateOf(`${ym}-01`));
   const cells: (GridDay | null)[] = [...Array(lead).fill(null), ...days];
   while (cells.length % 7) cells.push(null);
   return (

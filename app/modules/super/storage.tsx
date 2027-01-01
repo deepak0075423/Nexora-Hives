@@ -14,6 +14,11 @@
  * Connecting changes where NEW files go. The files already kept stay where
  * they are and keep opening; moving them is its own, explicit step, shown
  * with its progress and a way to stop it.
+ *
+ * Another bucket — or another Zata account — can be connected at any time,
+ * also while files are still in the present one and also when that one has
+ * stopped answering (an account Zata suspended). The bucket that is left is
+ * listed as an earlier bucket until its files are moved across, or given up.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
@@ -51,7 +56,23 @@ const formOf = (c: any): Form => {
 const MOVE_WORDS: Record<string, { doing: string; done: string }> = {
   to_zata:  { doing: 'Moving files to Zata…', done: 'moved to Zata' },
   to_local: { doing: 'Bringing files back to this server…', done: 'brought back to this server' },
+  older_to_local: { doing: 'Bringing files back to this server…', done: 'brought back to this server' },
 };
+/** The words for a move; one out of an earlier bucket names the bucket it goes into. */
+const moveWords = (job: any) => (job?.direction === 'older_to_zata'
+  ? { doing: `Moving files to bucket ${job.into}…`, done: `moved to bucket ${job.into}` }
+  : MOVE_WORDS[job?.direction] || MOVE_WORDS.to_zata);
+
+/** An endpoint as the server keeps it, to tell whether the form names the saved one. */
+const tidyEndpoint = (v: any) => {
+  let s = String(v || '').trim().replace(/\/+$/, '');
+  if (s && !/^https?:\/\//i.test(s)) s = `https://${s}`;
+  return s;
+};
+const lowerFirst = (text: string) => (text ? text[0].toLowerCase() + text.slice(1) : '');
+
+/** A bucket connected before the present one that still holds files. */
+type Older = { id: string; endpoint: string; bucket: string; files: number; bytes: number; lastCheckOk: boolean | null; lastCheckMessage: string };
 
 export default function StorageConfigurationScreen() {
   const router = useRouter();
@@ -67,7 +88,8 @@ export default function StorageConfigurationScreen() {
   const [refusal, setRefusal] = useState('');            // a refusal that names no field
   const [tested, setTested] = useState<any>(null);       // { ok, message, region }
   const [busy, setBusy] = useState('');                  // which button is working
-  const [ask, setAsk] = useState<'' | 'disconnect' | 'remove' | 'to_zata' | 'to_local'>('');
+  const [ask, setAsk] = useState<'' | 'disconnect' | 'remove' | 'to_zata' | 'to_local' | 'switch'>('');
+  const [askOlder, setAskOlder] = useState<{ kind: 'across' | 'forget'; store: Older } | null>(null);
 
   const openForm = () => { setForm(formOf(c)); setProblems({}); setRefusal(''); setTested(null); setEditing(true); };
 
@@ -90,9 +112,13 @@ export default function StorageConfigurationScreen() {
   const dirty = !!c && ((['place', 'endpoint', 'bucket', 'prefix', 'region'] as (keyof Form)[]).some((k) => form[k].trim() !== base[k].trim())
     || !!form.accessKeyId.trim() || !!form.secretAccessKey.trim());
   const env: Record<string, boolean> = c?.fromEnv || {};
-  const filesInBucket: number = o?.zata?.files || 0;
-  // While files are in the bucket it cannot be swapped for another: they would be left behind.
-  const locked = !!c?.configured && filesInBucket > 0;
+  // In the connected bucket alone (an API from before earlier buckets counted every bucket as this one).
+  const inBucket = o?.bucket ?? o?.zata;
+  const filesInBucket: number = inBucket?.files || 0;
+  const older: Older[] = o?.older || [];
+  const kept = !!c?.configured && filesInBucket > 0;
+  // The form names another bucket than the one these files are in: connecting it leaves them there, as an earlier bucket.
+  const elsewhere = kept && (tidyEndpoint(form.endpoint) !== tidyEndpoint(c.endpoint) || form.bucket.trim() !== (c.bucket || ''));
 
   const body = () => ({
     endpoint: form.endpoint.trim(), bucket: form.bucket.trim(), prefix: form.prefix.trim(), region: form.region.trim(),
@@ -124,19 +150,29 @@ export default function StorageConfigurationScreen() {
     const r: any = await api.testStorage(body());
     setTested(r?.data ?? r);
   }, true);
-  const connect = () => check() && run('connect', async () => {
+  const connectNow = () => run('connect', async () => {
+    let res: any;
     // Nothing changed on a connection that is only switched off: switch the saved one back on.
-    const res: any = c?.configured && !c?.enabled && !dirty ? await api.reconnectStorage() : await api.connectStorage(body());
+    // A refusal belongs in the form, which the question would cover.
+    try { res = c?.configured && !c?.enabled && !dirty ? await api.reconnectStorage() : await api.connectStorage(body()); } finally { setAsk(''); }
     setEditing(false); setTested(null);
     toast.ok(res?.message || 'Connected');
     reload();
   }, true);
+  // Leaving files behind in the present bucket is asked first.
+  const connect = () => { if (check()) { if (elsewhere) setAsk('switch'); else connectNow(); } };
   const simple = (name: string, call: () => Promise<any>, fallback: string) => run(name, async () => {
     const res: any = await call();
-    setAsk('');
+    setAsk(''); setAskOlder(null);
     toast.ok(res?.message || fallback);
     reload();
-  }).finally(() => setAsk(''));
+  }).finally(() => { setAsk(''); setAskOlder(null); });
+  const recheckOlder = (id: string) => run(`check:${id}`, async () => {
+    const res: any = await api.checkStorageOlder(id);
+    const r = res?.data ?? res;
+    if (r?.ok) toast.ok('The bucket answers — its files can be moved'); else toast.bad(r?.message || 'The bucket does not answer');
+    reload();
+  });
   const recheck = () => run('check', async () => {
     const res: any = await api.checkStorage();
     const r = res?.data ?? res;
@@ -165,7 +201,7 @@ export default function StorageConfigurationScreen() {
   const wasRunning = useRef(false);
   useEffect(() => {
     if (wasRunning.current && job && !job.running && job.finishedAt) {
-      const words = MOVE_WORDS[job.direction] || MOVE_WORDS.to_zata;
+      const words = moveWords(job);
       if (job.cancelled) toast.plain(`Stopped — ${plural(job.done, 'file')} ${words.done}`);
       else if (job.failed) toast.bad(`${plural(job.failed, 'file')} could not be moved${job.error ? ` — ${reason(job.error)}` : ''}`);
       else toast.ok(`${plural(job.done, 'file')} ${words.done}`);
@@ -173,7 +209,7 @@ export default function StorageConfigurationScreen() {
     wasRunning.current = !!job?.running;
   }, [job]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startMove = (direction: 'to_zata' | 'to_local') => simple('move', () => api.moveStorage(direction), 'Started');
+  const startMove = (direction: string, store?: string) => simple('move', () => api.moveStorage(direction, store), 'Started');
   const stopMove = () => run('stop', async () => { await api.cancelStorageMove(); reload(); });
 
   if (!o || !c) {
@@ -181,12 +217,14 @@ export default function StorageConfigurationScreen() {
   }
 
   const inZata = o.storingIn === 'zata';
-  const words = MOVE_WORDS[job?.direction] || MOVE_WORDS.to_zata;
+  const words = moveWords(job);
   const percent = job?.total ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0;
   const strayHere = inZata && o.local.files > 0;                         // connected, but older files are still on this server
-  const strayThere = !c.enabled && c.configured && o.zata.files > 0;     // disconnected, but files are still in the bucket
-  const lastFailed = job && !job.running && !job.stalled && job.failed > 0
-    ? `Last time ${plural(job.failed, 'file')} could not be moved${job.error ? ` — ${reason(job.error)}` : ''}. ` : '';
+  const strayThere = !c.enabled && c.configured && filesInBucket > 0;    // disconnected, but files are still in the bucket
+  /** How the last move of this kind went, said on the line that offers it again. */
+  const lastFailed = (direction: string, store = '') => (job && !job.running && !job.stalled && job.failed > 0 && String(job.direction).endsWith(direction) && (job.store || '') === store
+    ? `Last time ${plural(job.failed, 'file')} could not be moved${job.error ? ` — ${reason(job.error)}` : ''}. ` : '');
+  const refusing = c.configured && c.lastCheckOk === false;              // the saved connection failed its last check
   const dot = c.connected ? (c.lastCheckOk === false ? '#DC2626' : '#16A34A') : c.unreadable ? '#DC2626' : c.configured ? '#D97706' : '#94A3B8';
   // With keys that cannot be opened the server no longer counts the connection as set up — but its endpoint
   // and bucket are still known, and files may still be in it.
@@ -232,7 +270,7 @@ export default function StorageConfigurationScreen() {
 
       {job?.stalled ? (
         <Attention tone="warn" icon="alert-circle-outline" tint="amber" title="The move stopped before it finished"
-          actions={<Btn kind="primary" onPress={() => startMove(job.direction)} disabled={busy === 'move'}>{busy === 'move' ? 'Starting…' : 'Continue'}</Btn>}>
+          actions={<Btn kind="primary" onPress={() => startMove(job.direction, job.store)} disabled={busy === 'move'}>{busy === 'move' ? 'Starting…' : 'Continue'}</Btn>}>
           The server restarted while files were being moved. The rest are where they were — nothing is lost.
         </Attention>
       ) : null}
@@ -241,17 +279,40 @@ export default function StorageConfigurationScreen() {
         <Attention icon="server-outline" tint="amber"
           title={`${plural(o.local.files, 'file')} (${bytes(o.local.bytes)}) ${o.local.files === 1 ? 'is' : 'are'} still on this server`}
           actions={<Btn kind="primary" onPress={() => setAsk('to_zata')}>Move to Zata</Btn>}>
-          {`${lastFailed}They were kept before Zata was connected and keep opening from here. Moving them puts everything in one place.`}
+          {`${lastFailed('to_zata')}They were kept before Zata was connected and keep opening from here. Moving them puts everything in one place.`}
         </Attention>
       ) : null}
 
       {!job?.running && !job?.stalled && strayThere ? (
-        <Attention icon="cloud-outline" tint="blue"
-          title={`${plural(o.zata.files, 'file')} (${bytes(o.zata.bytes)}) ${o.zata.files === 1 ? 'is' : 'are'} still in Zata`}
-          actions={<Btn kind="primary" onPress={() => setAsk('to_local')}>Bring back to this server</Btn>}>
-          {`${lastFailed}They keep opening from the bucket while the connection is kept. Bring them back before removing the connection.`}
+        <Attention tone={refusing ? 'warn' : undefined} icon={refusing ? 'alert-circle-outline' : 'cloud-outline'} tint={refusing ? 'amber' : 'blue'}
+          title={`${plural(filesInBucket, 'file')} (${bytes(inBucket.bytes)}) ${filesInBucket === 1 ? 'is' : 'are'} still in Zata`}
+          actions={<Btn kind={refusing ? undefined : 'primary'} onPress={() => setAsk('to_local')}>Bring back to this server</Btn>}>
+          {refusing
+            ? `The bucket cannot be read right now — ${lowerFirst(reason(c.lastCheckMessage))}. To use another bucket or another Zata account, choose Change connection and enter it: these files stay recorded in ${c.bucket} and can be moved across once it answers again.`
+            : `${lastFailed('to_local')}They keep opening from the bucket while the connection is kept. Bring them back before removing the connection.`}
         </Attention>
       ) : null}
+
+      {/* ── A bucket connected before the present one that still holds files ── */}
+      {!job?.running && !job?.stalled ? older.map((e) => {
+        const silent = e.lastCheckOk === false;
+        const one = e.files === 1;
+        return (
+          <Attention key={e.id} tone={silent ? 'warn' : undefined} icon={silent ? 'alert-circle-outline' : 'cloud-outline'} tint={silent ? 'amber' : 'blue'}
+            title={`${plural(e.files, 'file')} (${bytes(e.bytes)}) ${one ? 'is' : 'are'} still in the earlier bucket ${e.bucket}`}
+            actions={(
+              <>
+                {silent ? <Btn onPress={() => setAskOlder({ kind: 'forget', store: e })} disabled={!!busy}>Delete {one ? 'its record' : 'their records'}</Btn> : null}
+                <Btn kind="primary" onPress={() => setAskOlder({ kind: 'across', store: e })} disabled={!!busy}>{inZata ? `Move to ${c.bucket}` : 'Bring back to this server'}</Btn>
+              </>
+            )}>
+            {`${lastFailed('', e.id)}${silent
+              ? `${hostOf(e.endpoint)} will not give ${one ? 'it' : 'them'} — ${lowerFirst(reason(e.lastCheckMessage))}. Until it does, ${one ? 'it' : 'they'} cannot be opened or moved.${inZata ? ` Any you copied into ${c.bucket} yourself are found there when you move.` : ''}`
+              : `${one ? 'It keeps' : 'They keep'} opening from there, with that bucket’s own keys. ${inZata ? `Move ${one ? 'it' : 'them'} to ${c.bucket}` : `Bring ${one ? 'it' : 'them'} back`} to have everything in one place.`} `}
+            <LinkText onPress={() => recheckOlder(e.id)} disabled={!!busy}>{busy === `check:${e.id}` ? 'Checking…' : 'Check again'}</LinkText>
+          </Attention>
+        );
+      }) : null}
 
       {o.waiting.files > 0 ? (
         <Attention tone="warn" icon="time-outline" tint="amber"
@@ -289,7 +350,7 @@ export default function StorageConfigurationScreen() {
             <Text style={st.stateText}>
               {c.connected ? <>Connected to bucket <Text style={st.b}>{c.bucket}</Text> at <Text style={st.b}>{hostOf(c.endpoint)}</Text>{c.prefix ? <> (folder <Text style={st.b}>{c.prefix}</Text>)</> : null}.</>
                 : c.unreadable ? `Not connected — the saved keys cannot be opened. New files are kept on this server${o.zata.files ? `, and the ${plural(o.zata.files, 'file')} in Zata cannot be opened until the keys are entered again` : ''}.`
-                  : c.configured ? <>Disconnected. New files are kept on this server; the connection to bucket <Text style={st.b}>{c.bucket}</Text> is kept so the files still there keep opening.</>
+                  : c.configured ? <>Disconnected. New files are kept on this server; the connection to bucket <Text style={st.b}>{c.bucket}</Text> is kept {refusing ? 'for the files still there' : 'so the files still there keep opening'}.</>
                     : 'Not connected. Every file is kept on this server.'}
             </Text>
             {c.configured ? (
@@ -329,7 +390,9 @@ export default function StorageConfigurationScreen() {
         </Acts>
         ) : null}
         {!c.enabled && c.configured && filesInBucket > 0 ? (
-          <Text style={st.why}>Bring the files in Zata back to this server before removing the connection.</Text>
+          <Text style={st.why}>{refusing
+            ? 'To use another bucket or another Zata account, choose Change connection — these files stay recorded until they can be moved.'
+            : 'Bring the files in Zata back to this server before removing the connection.'}</Text>
         ) : null}
       </Panel>
 
@@ -367,14 +430,14 @@ export default function StorageConfigurationScreen() {
             <View style={st.formBtns}>
               <Btn block icon="pulse-outline" onPress={test} disabled={!!busy}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Btn>
               <Btn block kind="primary" onPress={connect} disabled={!!busy || (inUse && !dirty)}>
-                {busy === 'connect' ? (inUse ? 'Saving…' : 'Connecting…') : inUse ? 'Save changes' : 'Connect'}
+                {busy === 'connect' ? (inUse && !elsewhere ? 'Saving…' : 'Connecting…') : inUse && !elsewhere ? 'Save changes' : 'Connect'}
               </Btn>
             </View>
           </View>
         )}>
         <Field label="Region" required
-          hint={env.endpoint ? 'Set in the server’s environment.' : locked ? `${plural(filesInBucket, 'file')} ${filesInBucket === 1 ? 'is' : 'are'} kept in this bucket — bring them back before changing it.` : 'Where the bucket was created in Zata.'}>
-          {env.endpoint || locked
+          hint={env.endpoint ? 'Set in the server’s environment.' : kept ? `${plural(filesInBucket, 'file')} ${filesInBucket === 1 ? 'is' : 'are'} kept in this bucket — connect another and ${filesInBucket === 1 ? 'it' : 'they'} can be moved across afterwards.` : 'Where the bucket was created in Zata.'}>
+          {env.endpoint
             ? <Entry value={regionLabel} onChange={() => {}} locked label="Region" />
             : <Pick label="Region" value={form.place} onChange={set('place')}
                 options={[...(c.regions || []).map((r: any) => ({ value: r.key, label: r.label })), { value: CUSTOM, label: 'Other (enter the endpoint)' }]} />}
@@ -382,13 +445,13 @@ export default function StorageConfigurationScreen() {
         <Field label="Endpoint" required error={problems.endpoint}
           hint={hint('endpoint', form.place === CUSTOM ? 'The storage host alone — no bucket, no path.' : 'Filled in from the region.')}>
           <Entry label="Endpoint" value={form.endpoint} onChange={set('endpoint')} placeholder="https://idr01.zata.ai"
-            locked={!!env.endpoint || locked || form.place !== CUSTOM} />
+            locked={!!env.endpoint || form.place !== CUSTOM} />
         </Field>
         <Field label="Bucket name" required error={problems.bucket} hint={hint('bucket', 'Create the bucket in Zata first; it is not made from here.')}>
-          <Entry label="Bucket name" value={form.bucket} onChange={set('bucket')} placeholder="school-files" locked={!!env.bucket || locked} />
+          <Entry label="Bucket name" value={form.bucket} onChange={set('bucket')} placeholder="school-files" locked={!!env.bucket} />
         </Field>
         <Field label="Folder inside the bucket" error={problems.prefix}
-          hint={hint('prefix', locked ? 'Optional. A change applies to new files; those already kept stay where they are.' : 'Optional — for a bucket this platform shares with something else.')}>
+          hint={hint('prefix', kept ? 'Optional. A change applies to new files; those already kept stay where they are.' : 'Optional — for a bucket this platform shares with something else.')}>
           <Entry label="Folder inside the bucket" value={form.prefix} onChange={set('prefix')} text="text" placeholder="Leave empty to use the whole bucket" locked={!!env.prefix} />
         </Field>
         <Field label="Access key" required error={problems.accessKeyId}
@@ -402,7 +465,25 @@ export default function StorageConfigurationScreen() {
         <Field label="Signing region" hint={hint('region', 'Left empty, it is worked out when you test or connect. Fill it in only if Zata tells you a region word to sign with.')}>
           <Entry label="Signing region" value={form.region} onChange={set('region')} placeholder="Leave empty" locked={!!env.region} />
         </Field>
+        {/* Asked from inside the form, so it shows over it. */}
+        <Ask visible={ask === 'switch'} busy={busy === 'connect'} onClose={() => setAsk('')}
+          title="Connect a different bucket" confirmLabel="Connect"
+          message={`New files will go to bucket ${form.bucket.trim()} at ${hostOf(tidyEndpoint(form.endpoint))}. ${filesInBucket === 1 ? 'The 1 file' : `The ${count(filesInBucket)} files`} in bucket ${c.bucket} ${filesInBucket === 1 ? 'stays' : 'stay'} recorded there — its keys are kept, so ${filesInBucket === 1 ? 'it' : 'they'} can be moved across afterwards.`}
+          onConfirm={connectNow} />
       </Sheet>
+
+      <Ask visible={askOlder?.kind === 'across'} busy={busy === 'move'} onClose={() => setAskOlder(null)}
+        title={inZata ? `Move files to ${c.bucket}` : 'Bring files back to this server'} confirmLabel="Start moving"
+        message={askOlder?.kind === 'across' ? (inZata
+          ? `${plural(askOlder.store.files, 'file')} (${bytes(askOlder.store.bytes)}) ${askOlder.store.files === 1 ? 'is' : 'are'} copied from bucket ${askOlder.store.bucket} to ${c.bucket} one by one; each is removed from the earlier bucket only once it is safely in the new one. A file that is already in ${c.bucket} is taken as it is. Files keep opening while this runs, and you can stop it at any time.`
+          : `${plural(askOlder.store.files, 'file')} (${bytes(askOlder.store.bytes)}) ${askOlder.store.files === 1 ? 'is' : 'are'} copied back from bucket ${askOlder.store.bucket} one by one; each is removed from the bucket only once it is safely here. Make sure this server has that much free space. You can stop it at any time.`) : ''}
+        onConfirm={() => askOlder && startMove('from_older', askOlder.store.id)} />
+      <Ask visible={askOlder?.kind === 'forget'} danger busy={busy === 'forget'} onClose={() => setAskOlder(null)}
+        title={`Delete the records of ${askOlder?.store.files === 1 ? 'this file' : 'these files'}`} confirmLabel="Delete records"
+        message={askOlder?.kind === 'forget'
+          ? `This platform forgets the ${plural(askOlder.store.files, 'file')} in bucket ${askOlder.store.bucket}, and that bucket’s saved keys. Wherever one was shown — a photo, a document, a receipt — it will be missing. Nothing in the bucket itself is touched. This cannot be undone.`
+          : ''}
+        onConfirm={() => askOlder && simple('forget', () => api.forgetStorageOlder(askOlder.store.id), 'The records were deleted')} />
 
       <Ask visible={ask === 'disconnect'} danger busy={busy === 'disconnect'} onClose={() => setAsk('')}
         title="Disconnect Zata" confirmLabel="Disconnect"
@@ -418,7 +499,7 @@ export default function StorageConfigurationScreen() {
         onConfirm={() => startMove('to_zata')} />
       <Ask visible={ask === 'to_local'} busy={busy === 'move'} onClose={() => setAsk('')}
         title="Bring files back to this server" confirmLabel="Start moving"
-        message={`${plural(o.zata.files, 'file')} (${bytes(o.zata.bytes)}) ${o.zata.files === 1 ? 'is' : 'are'} copied back one by one; each is removed from the bucket only once it is safely here. Make sure this server has that much free space. You can stop it at any time.`}
+        message={`${plural(filesInBucket, 'file')} (${bytes(inBucket.bytes)}) ${filesInBucket === 1 ? 'is' : 'are'} copied back one by one; each is removed from the bucket only once it is safely here. Make sure this server has that much free space. You can stop it at any time.`}
         onConfirm={() => startMove('to_local')} />
     </Screen>
   );

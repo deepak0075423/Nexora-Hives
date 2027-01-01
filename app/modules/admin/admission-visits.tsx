@@ -133,7 +133,9 @@ function OpenSheet({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       </Row>
       <Field label="On">
         <View style={st.days}>
-          {WEEKDAYS.map((w, i) => {
+          {/* Monday first, as every calendar is; the number kept is still the day's own (0 = Sunday). */}
+          {[1, 2, 3, 4, 5, 6, 0].map((i) => {
+            const w = WEEKDAYS[i];
             const on = f.weekdays.includes(i);
             return (
               <TouchableOpacity key={w} onPress={() => set({ weekdays: on ? f.weekdays.filter((x) => x !== i) : [...f.weekdays, i] })} style={[st.day, on && st.dayOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>

@@ -5,6 +5,8 @@ import { BASE_URL } from '@/constants/api';
 import * as offline from '@/offline';
 import { renewSession } from '@/offline/session';
 import { userIdOfToken } from '@/offline/core/policy.js';
+// Every change carries an operation id, so one whose answer was lost can be sent again safely.
+import * as idempotency from '@/utils/idempotency';
 
 export { BASE_URL };
 
@@ -31,7 +33,10 @@ api.interceptors.request.use(async (config) => {
   // Offline: a read is answered from what this device kept, and a change that
   // may be made offline is queued (offline/index.ts). Online it only gives
   // such a change its operation id.
-  return offline.beforeRequest(config);
+  const out = await offline.beforeRequest(config);
+  // A change the queue did not take as its own gets its operation id here (utils/idempotency.ts).
+  try { if (token) idempotency.stamp(out, !!(offline.net as any).serverSync); } catch { /* never in the way of a request */ }
+  return out;
 });
 
 /**
@@ -57,10 +62,26 @@ async function endSession() {
   offline.sessionEnded(userIdOfToken(token));
 }
 
+/** "Already being saved" answers are waited out this many times before the screen is told. */
+const BUSY_TRIES = 3;
+
 api.interceptors.response.use(
-  (res) => offline.afterResponse(res),
+  (res) => { idempotency.answered(res.config); return offline.afterResponse(res); },
   async (err) => {
     const status = err.response?.status;
+    // Answered or not? An answered change is settled; one with no answer keeps its
+    // operation id, so pressing Save again cannot apply it twice.
+    if (err.response) idempotency.answered(err.config);
+    else if (err.code !== 'ERR_CANCELED') idempotency.lost(err.config);
+    // The same change is still being saved by its first sending: wait a moment and ask
+    // again — the server then hands back the first answer.
+    if (status === 409 && err.response?.data?.code === 'SYNC_IN_PROGRESS' && err.config?._idem && !err.config.fromQueue
+      && (err.config._busy || 0) < BUSY_TRIES) {
+      err.config._busy = (err.config._busy || 0) + 1;
+      const wait = Math.min(5, Number(err.response.headers?.['retry-after']) || 2) * 1000;
+      await new Promise<void>((resolve) => { setTimeout(resolve, wait); });
+      return api(err.config);
+    }
 
     // Network error — no response received at all (server down, wrong IP, timeout)
     if (!err.response) {

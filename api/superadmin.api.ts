@@ -46,7 +46,11 @@ export const disconnectStorage = ()             => api.post('/super-admin/storag
 export const reconnectStorage  = ()             => api.post('/super-admin/storage/reconnect', null, SLOW);
 export const removeStorage     = ()             => api.delete('/super-admin/storage');
 export const checkStorage      = ()             => api.post('/super-admin/storage/check', null, SLOW);
-export const moveStorage       = (direction: 'to_zata' | 'to_local') => api.post('/super-admin/storage/move', { direction });
+// `store`: an earlier bucket's id, with direction 'from_older' — its files go to wherever new files go now.
+export const moveStorage       = (direction: string, store?: string) => api.post('/super-admin/storage/move', store ? { direction, store } : { direction });
+// A bucket connected before the present one that still holds files: does it answer; give its files up.
+export const checkStorageOlder  = (id: string)  => api.post(`/super-admin/storage/older/${id}/check`, null, SLOW);
+export const forgetStorageOlder = (id: string)  => api.post(`/super-admin/storage/older/${id}/forget`);
 export const cancelStorageMove = ()             => api.post('/super-admin/storage/move/cancel');
 // Reads every record of every school to find each older file's owner — no time limit.
 export const organiseStorage   = ()             => api.post('/super-admin/storage/organise', null, { timeout: 0 });
